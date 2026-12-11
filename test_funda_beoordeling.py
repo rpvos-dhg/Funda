@@ -2172,6 +2172,78 @@ def schrijf_verwacht() -> None:
     print(f"Geschreven: {VERWACHT.relative_to(HIER)} ({len(rijen)} woningen)")
 
 
+def test_school_dichtbij() -> bool:
+    print("test: een onderwijsgebouw heel dichtbij is een klein minpunt, verder weg alleen informatie")
+    ok = True
+    profiel = {"bruto_jaar": 62000, "eigen_inleg": 10000, "leeftijd": 30}
+    cfg = fb.laad_config(profiel)
+
+    def b(afstand="geen", pand_doel=None, config=cfg, status="ok"):
+        verr = {}
+        if afstand != "geen":
+            verr["school"] = {"status": status, "data": None if status != "ok" else
+                              {"afstand_m": afstand, "aantal": 0 if afstand is None else 1, "straal_m": 200}}
+        if pand_doel is not None:
+            verr["bag"] = {"status": "ok", "data": {"bouwjaar": 1960, "aantal_vbo_pand": 20, "gebruiksdoel": "woonfunctie",
+                                                     "gebruiksdoel_pand": pand_doel}}
+        return fb.beoordeel(_minimaal(price=240000, living_area=70), None, [], [], profiel, config, verr, vandaag=VANDAAG)
+
+    def item(x):
+        its = [i for g in ("let_op", "info", "pluspunten", "onbekend") for i in x[g] if i["onderdeel"] == fb.DICHTBIJ]
+        return its[0] if len(its) == 1 else (None if not its else its)
+    basis = b()
+    ok &= check("standaard: drempels 75 en 150 m, -0,5 punt, gewicht 1, bereik tot 0",
+                fb.STANDAARD["drempels"]["school_let_op_m"] == 75 and fb.STANDAARD["drempels"]["school_info_m"] == 150
+                and fb.STANDAARD["drempels"]["school_punten"] == -0.5 and fb.STANDAARD["gewichten"][fb.DICHTBIJ] == 1
+                and fb.STANDAARD["gewichten"]["_bereik"][fb.DICHTBIJ] == [-1.0, 0.0])
+    for m in (0, 40, 74, 75):
+        x = b(m)
+        it = item(x)
+        ok &= check(f"{m} m: let op, -0,5, met de afstand, de bron en de vraag",
+                    isinstance(it, dict) and it["groep"] == "let_op" and it["punten"] == -0.5
+                    and it["waarde"] == f"onderwijsgebouw op {m} m" and it["bron"].startswith("BAG") and it["vraag"]
+                    and it["vraag"] in x["zelf_nagaan"] and round(basis["score"] - x["score"], 1) == 0.5
+                    and x["onderdelen"][fb.DICHTBIJ]["kort"] == f"school op {m} m", str(it))
+    ok &= check("74,6 m wordt 75 m: nog let op", item(b(74.6))["groep"] == "let_op")
+    for m in (76, 120, 150):
+        x = b(m)
+        it = item(x)
+        ok &= check(f"{m} m: informatief, 0 punten, score gelijk, in het blok van de omgeving",
+                    isinstance(it, dict) and it["groep"] == "info" and it["punten"] == 0 and x["score"] == basis["score"]
+                    and it["waarde"] == f"onderwijsgebouw op {m} m" and fb.DICHTBIJ in fb.INFO_TONEN
+                    and fb.DICHTBIJ not in x["onderdelen"], str(it))
+    for m in (151, 199):
+        ok &= check(f"{m} m: geen item", item(b(m)) is None and b(m)["score"] == basis["score"])
+    ok &= check("niets binnen de straal: geen item", item(b(None)) is None)
+    for st in ("onbekend", "budget", "uit"):
+        x = b(None, status=st)
+        ok &= check(f"bron {st}: geen item, geen minpunt, niet in 'onbekend'",
+                    item(x) is None and x["score"] == basis["score"]
+                    and not any(i["onderdeel"] == fb.DICHTBIJ for i in x["onbekend"]))
+    ok &= check("geen bron: geen item", item(basis) is None)
+    for doel in ("onderwijsfunctie,woonfunctie", ["woonfunctie", "onderwijsfunctie"]):
+        x = b(None, pand_doel=doel)
+        it = item(x)
+        ok &= check(f"onderwijs in hetzelfde pand ({doel!r}): let op, ook zonder treffer in de straal",
+                    isinstance(it, dict) and it["groep"] == "let_op" and it["punten"] == -0.5
+                    and it["waarde"] == "onderwijs in hetzelfde pand", str(it))
+    x = b(40, pand_doel="woonfunctie,onderwijsfunctie")
+    ok &= check("in hetzelfde pand en dichtbij: één item", isinstance(item(x), dict) and x["onderdelen"][fb.DICHTBIJ]["punten"] == -0.5)
+    ok &= check("pand zonder onderwijs: alleen de afstand telt", item(b(120, pand_doel="woonfunctie,winkelfunctie"))["groep"] == "info")
+    ok &= check("school uit in de verrijking: ook geen item voor hetzelfde pand",
+                item(b(None, pand_doel="onderwijsfunctie", status="uit")) is None)
+    ok &= check("vreemde waarden: geen item", all(item(b(m)) is None for m in (-5, "40", True, [40])))
+    zwaar = fb.laad_config(dict(profiel, beoordeling={"drempels": {"school_let_op_m": 100, "school_punten": -1.0}}))
+    uit_ = fb.laad_config(dict(profiel, beoordeling={"gewichten": {fb.DICHTBIJ: 0}}))
+    ok &= check("instelbaar: drempel en punten",
+                item(b(90, config=zwaar))["punten"] == -1.0 and item(b(90))["punten"] == 0)
+    ok &= check("instelbaar: gewicht 0 = alleen melden", b(40, config=uit_)["score"] == basis["score"]
+                and item(b(40, config=uit_))["groep"] == "let_op")
+    ok &= check("geen namen van scholen in de waarde", all(item(b(m))["waarde"].startswith("onderwijsgebouw op ") for m in (10, 100)))
+    ok &= check("status per bron in de beoordeling", b(40)["verrijking"].get("school") == "ok")
+    return ok
+
+
 def main() -> int:
     if "--schrijf-verwacht" in sys.argv:
         schrijf_verwacht()
@@ -2181,7 +2253,8 @@ def main() -> int:
                   test_harde_eisen(), test_score(), test_parsers(), test_ontkenningen(), test_vve_grens(), test_leefbaarometer_afronding(), test_erfpacht_fixronde(), test_erfpacht_ontkenning(), test_erfpacht_herkenning(), test_sortering(), test_contract(),
                   test_geen_bevolkingskenmerken(), test_verrijking_vormen(), test_rommelige_invoer(), test_fixture_verwachting(),
                   test_log_kenmerk_labels(), test_log_kenmerk_waarden(), test_kansen_en_info(), test_omgeving_items(), test_eerder_zonder_prijs(),
-                  test_schuin_dak(), test_label_aanname(), test_binnenklimaat(), test_buurtnaam(), test_import_zonder_personal()]
+                  test_schuin_dak(), test_label_aanname(), test_binnenklimaat(), test_buurtnaam(), test_import_zonder_personal(),
+                  test_school_dichtbij()]
     print()
     if all(resultaten):
         print("Alle tests geslaagd.")

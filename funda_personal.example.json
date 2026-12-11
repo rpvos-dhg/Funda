@@ -93,11 +93,12 @@
         "lucht": true,
         "groen": true,
         "klimaat": true,
-        "erfgoed": true
+        "erfgoed": true,
+        "school": true
       }
     }
   },
-  "_doc_beoordeling_verrijking": "Verrijking uit open bronnen (BAG via PDOK, Klimaateffectatlas, RIVM-geluidkaarten, Leefbaarometer, RIVM-gezondheidsmonitor via CBS; sinds 18 nov 2026 ook CBS-kerncijfers per buurt, politiecijfers via CBS, RIVM-luchtkwaliteit en groen, wateroverlast en overstromingskans, en erfgoed van de RCE: die tellen nog niet mee in de score). Elke bron apart aan of uit. Fail-soft, robots.txt per host, eerlijke user-agent, hooguit max_calls_per_run verzoeken per run; cache in funda_enrichment_cache.json. aan: false = geen enkel verzoek.",
+  "_doc_beoordeling_verrijking": "Verrijking uit open bronnen (BAG via PDOK, Klimaateffectatlas, RIVM-geluidkaarten, Leefbaarometer, RIVM-gezondheidsmonitor via CBS; sinds 18 nov 2026 ook CBS-kerncijfers per buurt, politiecijfers via CBS, RIVM-luchtkwaliteit en groen, wateroverlast en overstromingskans, en erfgoed van de RCE: die tellen nog niet mee in de score; sinds 11 dec 2026 school: het dichtstbijzijnde onderwijsgebouw uit de BAG, dat telt wel mee via drempels.school_let_op_m (75), school_info_m (150), school_punten (-0,5) en gewichten.dichtbij). Elke bron apart aan of uit. Fail-soft, robots.txt per host, eerlijke user-agent, hooguit max_calls_per_run verzoeken per run; cache in funda_enrichment_cache.json. aan: false = geen enkel verzoek.",
   "financien": {
     "alleenstaand": true,
     "starter_tot": null,
