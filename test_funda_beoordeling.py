@@ -1885,7 +1885,7 @@ def test_omgeving_items() -> bool:
     ok &= check("elk item heeft een uitleg met het jaar of de bron", all(i["uitleg"] for i in items))
     verwacht = {
         "WOZ buurt gemiddeld": "€ 523.000", "Koop en huur buurt": "27% koop, 72% huur",
-        "Voorzieningen": "super 0,6 km, trein 1,3 km", "Verwarming buurt": "11% aardgasvrij, 10% warmtenet",
+        "Voorzieningen": "trein 1,3 km, huisarts 1,0 km", "Verwarming buurt": "11% aardgasvrij, 10% warmtenet",
         "Misdrijven buurt": "498 per 1.000 (gemeente 146)", "Woninginbraak buurt": "1,0 per 1.000 (gemeente 2,3)",
         "Vernieling buurt": "41 per 1.000 (gemeente 13,3)", "Overlast buurt": "232 per 1.000 (gemeente 84)",
         "Stikstofdioxide (NO2)": "18,3 µg/m³, boven WHO-advies", "Fijnstof (PM2,5)": "8,7 µg/m³, boven WHO-advies",
@@ -2414,6 +2414,233 @@ def test_school_dichtbij() -> bool:
     return ok
 
 
+# Supermarkt in de advertentietekst: (zin, verwachte stand, meter, minuten). FICTIEF: verzonnen zinnen in de
+# vorm van echte advertenties, zonder straat- of winkelnamen.
+SUPERMARKT_ZINNEN = [
+    ("Het appartement is gelegen boven een supermarkt.", "pand", None, None),
+    ("Boven een grote supermarkt gelegen, met eigen entree.", "pand", None, None),
+    ("In de plint van het gebouw zit een supermarkt.", "pand", None, None),
+    ("De supermarkt bevindt zich op de begane grond van het complex.", "pand", None, None),
+    ("In hetzelfde gebouw zit een supermarkt, handig voor de boodschappen.", "pand", None, None),
+    ("Dit appartement ligt boven het winkelcentrum.", "pand", None, None),
+    ("Onder het gebouw is een supermarkt gevestigd.", "pand", None, None),
+    ("De supermarkt ligt om de hoek.", "hoek", None, None),
+    ("Om de hoek vind je een supermarkt en een bakker.", "hoek", None, None),
+    ("Supermarkt op de hoek, tramhalte voor de deur.", "hoek", None, None),
+    ("Het winkelcentrum ligt letterlijk om de hoek.", "hoek", None, None),
+    ("De woning ligt pal naast een supermarkt.", "hoek", None, None),
+    ("Tegenover het complex ligt een supermarkt.", "hoek", None, None),
+    ("Naast de deur zit een supermarkt.", "hoek", None, None),
+    ("De super om de hoek is tot 22 uur open.", "hoek", None, None),
+    ("Een supermarkt om de hoek, maar geen lift.", "hoek", None, None),
+    ("Een supermarkt op 30 meter.", "hoek", 30, None),
+    ("Op 50 meter een supermarkt.", "hoek", 50, None),
+    ("Op 51 meter een supermarkt.", "loop", 51, None),
+    ("Op ongeveer 300 meter ligt een supermarkt.", "loop", 300, None),
+    ("Op nog geen 200 meter vind je een supermarkt.", "loop", 200, None),
+    ("Supermarkt op 0,5 km.", "loop", 500, None),
+    ("Een supermarkt op loopafstand.", "loop", None, None),
+    ("Op loopafstand vindt u diverse winkels, scholen, sportverenigingen en een grote supermarkt.", "loop", None, None),
+    ("Supermarkten liggen op 3 minuten lopen.", "loop", None, 3),
+    ("Op 6 minuten lopen een supermarkt.", "loop", None, 6),
+    ("De dagelijkse boodschappen doe je op loopafstand.", "loop", None, None),
+    ("Op een paar minuten lopen zit een winkelcentrum.", "loop", None, None),
+    ("Niet alleen de supermarkt ligt op loopafstand, ook het park.", "loop", None, None),
+    ("De supermarkt is lopend bereikbaar.", "loop", None, None),
+    # Telt niet: ontkend, te ver, niet lopen, iemand anders, plannen, vaag of niet over een supermarkt.
+    ("Er is geen supermarkt om de hoek.", None, None, None),
+    ("De supermarkt ligt niet op loopafstand.", None, None, None),
+    ("De supermarkt ligt op 2 km.", None, None, None),
+    ("Supermarkt op 0,6 km.", None, None, None),
+    ("De supermarkt is op 10 minuten lopen.", None, None, None),
+    ("Op 7 minuten lopen een supermarkt.", None, None, None),
+    ("Op 5 minuten fietsen vind je een supermarkt.", None, None, None),
+    ("Op loopafstand van het park; de supermarkt ligt op 2 km.", None, None, None),
+    ("Op loopafstand van het strand, en de supermarkt bereik je in 5 minuten met de fiets.", None, None, None),
+    ("Bij mijn vorige woning zat de supermarkt om de hoek.", None, None, None),
+    ("De bovenburen hebben een winkel boven de supermarkt.", None, None, None),
+    ("Er komt mogelijk een supermarkt in de plint.", None, None, None),
+    ("De bakker naast de supermarkt bakt elke dag vers.", None, None, None),
+    ("De supermarkt tegenover het station is groot.", None, None, None),
+    ("Een super lichte woning met een super ligging.", None, None, None),
+    ("Leuke winkels, cafés en restaurants op loopafstand.", None, None, None),
+    ("De winkelstraat ligt om de hoek, met speciaalzaken, koffietentjes en restaurants.", None, None, None),
+    ("Voor de dagelijkse boodschappen hoef je dus niet ver te reizen.", None, None, None),
+    ("Het complex heeft een eigen parkeergarage en ligt nabij het winkelcentrum.", None, None, None),
+    ("Op loopafstand van de gezellige markt en het centrum.", None, None, None),
+    ("Een woning van 500 m2 op een kavel.", None, None, None),
+    # Review 11 dec 2026: het minpunt alleen als de zin aantoonbaar over deze woning en een supermarkt gaat.
+    # Een maat bij iets anders (tramhalte, park, parkeren), duizendtallen (1.200 m), verleden tijd en plannen:
+    # geen minpunt. Bewust gemist (liever niets dan fout): Engels, "honderd meter", minuten zonder "lopen",
+    # een ontkende en een bevestigde vondst in één zin, en de supermarkt in de plint van het naastgelegen complex.
+    ('De supermarkt ligt op 5 minuten fietsen.', None, None, None),
+    ('De supermarkt ligt op 10 minuten lopen.', None, None, None),
+    ('De supermarkt ligt op 1,2 km.', None, None, None),
+    ('Binnen 500 meter vindt u diverse winkels.', None, None, None),
+    ('Op loopafstand van het station, de supermarkt en het park.', 'loop', None, None),
+    ('De supermarkt bevindt zich op de hoek van de straat.', 'hoek', None, None),
+    ('Boven de supermarkt woont de buurman.', None, None, None),
+    ('Voorheen zat er een supermarkt in het pand.', None, None, None),
+    ('Vrij uitzicht, geen bedrijvigheid.', None, None, None),
+    ('Winkelcentrum op 800 meter.', None, None, None),
+    ('Naast de supermarkt ligt het park, op 300 m.', None, None, None),
+    ('Supermarkten: diverse op loopafstand.', 'loop', None, None),
+    ('De dichtstbijzijnde supermarkt ligt op 3 minuten.', None, None, None),
+    ('Supermarkt in de plint van het naastgelegen complex.', None, None, None),
+    ('Laden en lossen vindt aan de achterzijde plaats.', None, None, None),
+    ('De supermarkt ligt op 3 min.', None, None, None),
+    ('De supermarkt ligt op 300m.', 'loop', 300, None),
+    ('De supermarkt ligt op 0,3 km.', 'loop', 300, None),
+    ('De supermarkt ligt op honderd meter.', None, None, None),
+    ('De supermarkt is op loopafstand, de tramhalte op 50 m.', 'loop', None, None),
+    ('Parkeren op 50 m van de supermarkt.', None, None, None),
+    ('Op 50 meter de bushalte; de supermarkt op loopafstand.', 'loop', None, None),
+    ('Supermarket around the corner.', None, None, None),
+    ('Groceries within walking distance.', None, None, None),
+    ('Op 2 minuten fietsen van de supermarkt.', None, None, None),
+    ('De supermarkt is met de fiets op 5 minuten te bereiken.', None, None, None),
+    ('Het appartement ligt naast een supermarkt.', 'hoek', None, None),
+    ('De woning is gelegen boven een supermarkt.', 'pand', None, None),
+    ('Om de hoek vindt u de supermarkt.', 'hoek', None, None),
+    ('Tegenover het complex zit een grote supermarkt.', 'hoek', None, None),
+    ('Het winkelcentrum ligt op 40 meter.', 'hoek', 40, None),
+    ('Op 1.200 meter ligt de supermarkt.', None, None, None),
+    ('De supermarkt ligt op 45 meter afstand van de tramhalte, en de woning op 2 km.', None, None, None),
+    ('De tram stopt om de hoek en verder zijn er supermarkten in de buurt.', None, None, None),
+    ('Het park ligt om de hoek, de supermarkt op 10 minuten fietsen.', None, None, None),
+    ("In de straat is een supermarkt die 's ochtends bevoorraad wordt.", None, None, None),
+    ('De supermarkt is binnen een paar minuten lopen bereikbaar.', 'loop', None, None),
+    ('Er zit geen supermarkt om de hoek, maar wel op loopafstand.', None, None, None),
+    ('De supermarkt op de hoek is onlangs gesloten.', None, None, None),
+    ('Op 50 m afstand van het winkelcentrum ligt het station; het complex zelf ligt op 1 km.', None, None, None),
+    ('Een super lichte woning op loopafstand van het centrum.', None, None, None),
+    ('Supermarkt: 400 m.', 'loop', 400, None),
+    ('De supermarkt ligt op 5 minuten.', None, None, None),
+    ('De supermarkt ligt op 30 minuten lopen.', None, None, None),
+    ('De supermarkt ligt op 15 minuten lopen.', None, None, None),
+    ('De supermarkt ligt binnen enkele minuten lopen.', 'loop', None, None),
+    ('Op 6 min. lopen van de supermarkt.', 'loop', None, 6),
+    ("Op zo'n 5 minuten loopafstand ligt de supermarkt.", 'loop', None, 5),
+    ('Er wordt een supermarkt gebouwd op 100 meter.', None, None, None),
+    ('Op loopafstand van het strand; de supermarkt ligt op 2 km.', None, None, None),
+    ('De supermarkt is niet op loopafstand.', None, None, None),
+    ('Het voormalige supermarktpand is omgebouwd tot appartementen.', None, None, None),
+    ('U woont op 20 meter van de supermarkt en op 200 meter van het park.', 'hoek', 20, None),
+    ('Op 200 meter van het park en op 20 meter van de supermarkt.', 'hoek', 20, None),
+    ('Op een steenworp afstand van de supermarkt.', 'loop', None, None),
+    ('Supermarkt op de begane grond.', 'pand', None, None),
+    ('De supermarkt aan de overkant.', 'hoek', None, None),
+    ('De supermarkt aan de overkant van het kanaal.', None, None, None),
+    ('De supermarkt ligt naast de deur van de buren.', None, None, None),
+    ('De supermarkt ligt op 2.500 m.', None, None, None),
+    ('Op ca. 1.100 meter ligt een supermarkt.', None, None, None),
+    ('Een supermarkt op 1,2 km.', None, None, None),
+    ('Het appartement ligt op 30 meter van de supermarkt.', 'hoek', 30, None),
+    ('Het park ligt naast een supermarkt.', None, None, None),
+    ('Naast een supermarkt vindt u ook een bakker op 1 km.', None, None, None),
+    ('De supermarkt op de hoek van het winkelcentrum, op 2 km.', None, None, None),
+    ('Vroeger zat de supermarkt om de hoek.', None, None, None),
+    ('Er is een supermarkt gepland om de hoek.', None, None, None),
+    ('De supermarkt is verdwenen, maar ligt nog op de hoek.', None, None, None),
+    ('De supermarkt naast de deur was jarenlang een begrip.', None, None, None),
+    ('Fietsenstalling naast de supermarkt.', None, None, None),
+    ('Op 1.000 meter ligt een winkelcentrum.', None, None, None),
+    ('Gelegen op 300 m van de supermarkt.', 'loop', 300, None),
+    ('De tramhalte ligt op 50 m van de supermarkt.', None, None, None),
+    ('Op 4 minuten lopen van het station ligt de supermarkt.', None, None, None),
+]
+
+
+def test_supermarkt() -> bool:
+    print(f"test: supermarkt dichtbij uit de advertentietekst ({len(SUPERMARKT_ZINNEN)} zinnen) en het model")
+    ok = True
+    for zin, stand, meter, minuten in SUPERMARKT_ZINNEN:
+        r = fb.supermarkt_tekst(zin)
+        uit = (r["stand"], r["meter"], r["minuten"]) if r else (None, None, None)
+        ok &= check(f"{zin!r}: {stand}", uit == (stand, meter, minuten), str(r))
+    ok &= check("de sterkste vondst wint: pand boven loopafstand",
+                fb.supermarkt_tekst("Supermarkt op loopafstand. Het appartement ligt boven een supermarkt.")["stand"] == "pand")
+    ok &= check("maten: duizendtal voor decimaal",
+                [fb._super_meter(g, e) for g, e in (("1.200", "m"), ("2.500", "meter"), ("1,2", "km"), ("0.5", "km"), ("300", "m"))]
+                == [1200, 2500, 1200, 500, 300])
+    ok &= check("lege of rare tekst: None", fb.supermarkt_tekst("") is None and fb.supermarkt_tekst(None) is None)
+    meting = json.loads((Path(__file__).parent / "testdata" / "funda_detail" / "meting.json").read_text(encoding="utf-8"))
+    ok &= check("meting 11 dec 2026: funda's detail-antwoord en market insights noemen geen supermarkt of afstand",
+                not [k for k in meting["detail_sleutels"] + meting["market_insights_sleutels"]
+                     if re.search(r"(?i)supermark|nearby|surround|distance|afstand|amenit|facilit", k)]
+                and "ListingDescription.Description: str" in meting["detail_sleutels"])
+
+    profiel = {"bruto_jaar": 62000, "eigen_inleg": 10000, "leeftijd": 30}
+    cfg = fb.laad_config(profiel)
+
+    def b(tekst="", km="geen", status="ok", config=cfg):
+        verr = {}
+        if km != "geen":
+            verr["kerncijfers"] = {"status": status, "data": None if status != "ok" else {"supermarkt_km": km, "jaar": 2024}}
+        return fb.beoordeel(_minimaal(price=240000, living_area=70, description=tekst), None, [], [], profiel, config,
+                            verr, vandaag=VANDAAG)
+
+    def items(x):
+        return [i for g in ("let_op", "info", "pluspunten", "onbekend") for i in x[g] if i["onderdeel"] == fb.SUPERMARKT]
+
+    basis = b()
+    dr = fb.STANDAARD["drempels"]
+    ok &= check("standaard: 50 m, 500 m, 6 minuten, -0,5 en +0,25, gewicht 1, bereik -1 tot 0,5",
+                (dr["supermarkt_let_op_m"], dr["supermarkt_loop_m"], dr["supermarkt_loop_min"], dr["supermarkt_punten"],
+                 dr["supermarkt_loop_punten"]) == (50, 500, 6, -0.5, 0.25)
+                and fb.STANDAARD["gewichten"][fb.SUPERMARKT] == 1
+                and fb.STANDAARD["gewichten"]["_bereik"][fb.SUPERMARKT] == [-1.0, 0.5])
+    for tekst, waarde in (("Gelegen boven een supermarkt.", "in hetzelfde pand"), ("De supermarkt ligt om de hoek.", "om de hoek"),
+                          ("Een supermarkt op 50 meter.", "op 50 m")):
+        x = b(tekst, km=0.4)
+        its = items(x)
+        ok &= check(f"{waarde}: één item, let op, -0,5, vraag naar laden en lossen, CBS alleen in de uitleg",
+                    len(its) == 1 and its[0]["groep"] == "let_op" and its[0]["punten"] == -0.5 and its[0]["waarde"] == waarde
+                    and its[0]["bron"] == "advertentie" and "laad- en lostijden" in its[0]["vraag"]
+                    and "laadplek" in its[0]["vraag"] and its[0]["vraag"] in x["zelf_nagaan"]
+                    and "0,4 km" in its[0]["uitleg"] and round(basis["score"] - x["score"], 2) == 0.5, str(its))
+    for tekst, waarde in (("Een supermarkt op 51 meter.", "op 51 m"), ("Supermarkt op 500 meter.", "op 500 m"),
+                          ("Supermarkt op loopafstand.", "op loopafstand"), ("Op 4 minuten lopen een supermarkt.", "op 4 min lopen")):
+        x = b(tekst, km=1.2)
+        its = items(x)
+        ok &= check(f"{waarde}: één pluspunt +0,25",
+                    len(its) == 1 and its[0]["groep"] == "plus" and its[0]["punten"] == 0.25 and its[0]["waarde"] == waarde
+                    and its[0]["label"] == "Supermarkt in de buurt" and x["onderdelen"][fb.SUPERMARKT]["punten"] == 0.25
+                    and x["score"] > basis["score"], str(its))
+    x = b("Het winkelcentrum ligt om de hoek.")
+    ok &= check("winkelcentrum om de hoek: let op met het woord winkelcentrum",
+                items(x)[0]["label"] == "Winkelcentrum dichtbij" and items(x)[0]["waarde"] == "om de hoek"
+                and "winkelcentrum" in items(x)[0]["vraag"])
+    x = b("De dagelijkse boodschappen doe je op loopafstand.")
+    ok &= check("boodschappen op loopafstand: pluspunt 'Winkels in de buurt', nooit een minpunt",
+                items(x)[0]["label"] == "Winkels in de buurt" and items(x)[0]["punten"] == 0.25)
+    for km in (0.0, 0.1, 0.4, 2.5):
+        x = b(km=km)
+        its = items(x)
+        ok &= check(f"alleen CBS {km} km: informatief, 0 punten, score gelijk, in het blok van de omgeving",
+                    len(its) == 1 and its[0]["groep"] == "info" and its[0]["punten"] == 0 and x["score"] == basis["score"]
+                    and its[0]["waarde"] == f"gemiddeld {fb.nl(km)} km in de buurt" and its[0]["bron"] == "CBS 2024"
+                    and "niets over deze woning" in its[0]["uitleg"] and fb.SUPERMARKT in fb.INFO_TONEN
+                    and fb.SUPERMARKT not in x["onderdelen"], str(its))
+    ok &= check("geen tekst en geen CBS: geen item, geen minpunt", items(basis) == [])
+    for st in ("onbekend", "budget", "uit"):
+        x = b(km=None, status=st)
+        ok &= check(f"CBS {st}: geen item, niet in 'onbekend'", items(x) == [] and x["score"] == basis["score"])
+    ok &= check("vreemde CBS-waarden: geen item", all(items(b(km=v)) == [] for v in (None, -99997, "0,4", True, [0.4])))
+    ok &= check("vage zin: geen item, geen minpunt", items(b("Vlakbij diverse winkels en een supermarkt.", km=0.1))[0]["groep"] == "info")
+    zwaar = fb.laad_config(dict(profiel, beoordeling={"drempels": {"supermarkt_let_op_m": 100, "supermarkt_punten": -1.0}}))
+    uit_ = fb.laad_config(dict(profiel, beoordeling={"gewichten": {fb.SUPERMARKT: 0}}))
+    ok &= check("instelbaar: drempel en punten",
+                items(b("Een supermarkt op 80 meter.", config=zwaar))[0]["punten"] == -1.0
+                and items(b("Een supermarkt op 80 meter."))[0]["punten"] == 0.25)
+    ok &= check("instelbaar: gewicht 0 = alleen melden", b("De supermarkt ligt om de hoek.", config=uit_)["score"] == basis["score"]
+                and items(b("De supermarkt ligt om de hoek.", config=uit_))[0]["groep"] == "let_op")
+    ok &= check("label hooguit 24 en waarde hooguit 32 tekens, niets afgekapt",
+                all(len(i["label"]) <= 24 and len(i["waarde"]) <= 32 and "…" not in i["label"] + i["waarde"]
+                    for z, *_ in SUPERMARKT_ZINNEN for i in items(b(z, km=0.4))))
+    return ok
+
+
 def main() -> int:
     if "--schrijf-verwacht" in sys.argv:
         schrijf_verwacht()
@@ -2424,7 +2651,7 @@ def main() -> int:
                   test_geen_bevolkingskenmerken(), test_verrijking_vormen(), test_rommelige_invoer(), test_fixture_verwachting(),
                   test_log_kenmerk_labels(), test_log_kenmerk_waarden(), test_kansen_en_info(), test_omgeving_items(), test_eerder_zonder_prijs(),
                   test_schuin_dak(), test_label_aanname(), test_binnenklimaat(), test_buurtnaam(), test_import_zonder_personal(),
-                  test_school_dichtbij()]
+                  test_school_dichtbij(), test_supermarkt()]
     print()
     if all(resultaten):
         print("Alle tests geslaagd.")

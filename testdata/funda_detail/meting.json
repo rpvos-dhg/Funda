@@ -1,0 +1,353 @@
+{
+ "_doc": "Meting 11 dec 2026: staat er in funda's eigen data iets over een supermarkt of andere voorzieningen bij de woning? Alleen lezen, met de eerlijke client (funda_zoek.Funda: curl zonder profiel, EERLIJKE_UA). Vier publieke appartementen in Den Haag uit de koop-sitemap (nieuwste lastmod), het ruwe JSON-antwoord van het detail-endpoint (hetzelfde verzoek als pyfunda's get_listing: /api/v4/listing/object/nl/tinyId/<id>), en twee buurten bij market insights (/v2/localinsights/preview/<stad>/<buurt>). Hieronder alleen sleutelnamen en een ingekort, fictief voorbeeld: geen adressen, postcodes, woningnummers of tiny_id's.",
+ "verzoeken": {
+  "www.funda.nl": "3 (robots.txt, sitemap-index, sitemap-detail-koop1), alle 200",
+  "listing-detail-page.funda.io": "4 detail-calls, alle 200",
+  "marketinsights.funda.io": "3 (robots.txt en twee buurten), alle 200"
+ },
+ "robots": {
+  "marketinsights.funda.io": "200: User-agent: *, Disallow: / (zelfde als de detail-host; het besluit van 6 nov 2026 noemt alleen de detail-host)"
+ },
+ "uitkomst": {
+  "supermarkt_per_woning": "Geen. Het detail-antwoord heeft geen veld met voorzieningen, afstanden, 'nearby', 'surroundings' of 'local'. Kenmerk 'Voorzieningen' (sectie Indeling) gaat over de woning zelf (ventilatie, lift), 'Ligging' (sectie Buitenruimte) over de straat ('aan rustige weg', 'in woonwijk'). Een supermarkt staat alleen in de vrije tekst ListingDescription.Description, en dan nog zelden (0 van 4 noemde er een).",
+  "highlights": "Highlights.Collection[] (Category, Title, Description) is een samenvatting die funda met een taalmodel uit de advertentie maakt (Highlights.Model, PromptVersion). Categorie LocationAndSurroundings kan de omgeving noemen, maar is afgeleid van dezelfde tekst: niet gebruikt (geen nieuwe informatie, wel een kans op verzonnen detail).",
+  "advertising_targeting": "Advertising.TargetingOptions: catN-codes en booleans (tuin, balkon, ...), niets over voorzieningen.",
+  "market_insights": "Per buurt alleen city, neighbourhood, inhabitants, familiesWithChildren en averageAskingPricePerM2. Niets over voorzieningen. De code bewaart alleen de vraagprijs per m2 (allowlist, CLAUDE.md sectie 9).",
+  "gebouwd": "Supermarkt uit de advertentietekst (funda_beoordeling.supermarkt_tekst), CBS-buurtgemiddelde alleen informatief."
+ },
+ "detail_sleutels": [
+  "AddressDetails.City: str",
+  "AddressDetails.Country: str",
+  "AddressDetails.HouseNumber: str",
+  "AddressDetails.HouseNumberExtension: str",
+  "AddressDetails.IsInternational: bool",
+  "AddressDetails.NeighborhoodIdentifier: str",
+  "AddressDetails.NeighborhoodName: str",
+  "AddressDetails.PostCode: str",
+  "AddressDetails.Province: str",
+  "AddressDetails.SubTitle: str",
+  "AddressDetails.Title: str",
+  "Advertising.ContentUrl: str",
+  "Advertising.OfferType: str",
+  "Advertising.TargetingOptions.aantalkamers: str",
+  "Advertising.TargetingOptions.adgroup: str",
+  "Advertising.TargetingOptions.balkon: str",
+  "Advertising.TargetingOptions.bedrijfsruimte: str",
+  "Advertising.TargetingOptions.bouwjaar: str",
+  "Advertising.TargetingOptions.bouwvorm: str",
+  "Advertising.TargetingOptions.branchevereniging: str",
+  "Advertising.TargetingOptions.buurt: str",
+  "Advertising.TargetingOptions.cat10: str",
+  "Advertising.TargetingOptions.cat11: str",
+  "Advertising.TargetingOptions.cat13: str",
+  "Advertising.TargetingOptions.cat1: str",
+  "Advertising.TargetingOptions.cat20: str",
+  "Advertising.TargetingOptions.cat24: str",
+  "Advertising.TargetingOptions.cat26: str",
+  "Advertising.TargetingOptions.cat28: str",
+  "Advertising.TargetingOptions.cat29: str",
+  "Advertising.TargetingOptions.cat2: str",
+  "Advertising.TargetingOptions.cat30: str",
+  "Advertising.TargetingOptions.cat33: str",
+  "Advertising.TargetingOptions.cat35: str",
+  "Advertising.TargetingOptions.cat36: str",
+  "Advertising.TargetingOptions.cat38: str",
+  "Advertising.TargetingOptions.cat39: str",
+  "Advertising.TargetingOptions.cat3: str",
+  "Advertising.TargetingOptions.cat42: str",
+  "Advertising.TargetingOptions.cat43: str",
+  "Advertising.TargetingOptions.cat44: str",
+  "Advertising.TargetingOptions.cat4: str",
+  "Advertising.TargetingOptions.cat5: str",
+  "Advertising.TargetingOptions.cat6: str",
+  "Advertising.TargetingOptions.cat7: str",
+  "Advertising.TargetingOptions.cat8: str",
+  "Advertising.TargetingOptions.cat9: str",
+  "Advertising.TargetingOptions.cvketel: str",
+  "Advertising.TargetingOptions.dakterras: str",
+  "Advertising.TargetingOptions.energieklasse: str",
+  "Advertising.TargetingOptions.energiezuinig: str",
+  "Advertising.TargetingOptions.gemeente: str",
+  "Advertising.TargetingOptions.globalid: str",
+  "Advertising.TargetingOptions.hoofdaanbieder: str",
+  "Advertising.TargetingOptions.huisnummer: str",
+  "Advertising.TargetingOptions.huisnummertoevoeging: str",
+  "Advertising.TargetingOptions.kluswoning: str",
+  "Advertising.TargetingOptions.monumentalestatus: str",
+  "Advertising.TargetingOptions.openhuis: str",
+  "Advertising.TargetingOptions.parkeergelegenheidopafgeslotenterrein: str",
+  "Advertising.TargetingOptions.parkeergelegenheidopeigenterrein: str",
+  "Advertising.TargetingOptions.plaats: str",
+  "Advertising.TargetingOptions.postcode: str",
+  "Advertising.TargetingOptions.provincie: str",
+  "Advertising.TargetingOptions.rijksmonument: str",
+  "Advertising.TargetingOptions.soortaanbieding: str",
+  "Advertising.TargetingOptions.soortaanbod: str",
+  "Advertising.TargetingOptions.soortobject: str",
+  "Advertising.TargetingOptions.status: str",
+  "Advertising.TargetingOptions.taal: str",
+  "Advertising.TargetingOptions.tinyid: str",
+  "Advertising.TargetingOptions.tuin: str",
+  "Advertising.TargetingOptions.vraagprijs: str",
+  "Advertising.TargetingOptions.vraagprijsrange: str",
+  "Advertising.TargetingOptions.warmtepomp: str",
+  "Advertising.TargetingOptions.woonoppervlakte: str",
+  "Advertising.TargetingOptions.zonnepanelen: str",
+  "ConstructionType: str",
+  "Coordinates.Latitude: float",
+  "Coordinates.Longitude: float",
+  "FastView.EnergyLabel: str",
+  "FastView.LivingArea: str",
+  "FastView.NumberOfBedrooms: str",
+  "FastView.PlotArea: str",
+  "GoogleMapsObjectUrl: str",
+  "Highlights.Collection[]",
+  "Highlights.Collection[].Category: str",
+  "Highlights.Collection[].Description: str",
+  "Highlights.Collection[].Title: str",
+  "Highlights.Model: str",
+  "Highlights.PromptVersion: str",
+  "Identifiers.GlobalId: int",
+  "Identifiers.TinyId: str",
+  "IsSoldOrRented: bool",
+  "KadastraleKaartBaseUrl: str",
+  "KenmerkSections[]",
+  "KenmerkSections[].Id: str",
+  "KenmerkSections[].Index: int",
+  "KenmerkSections[].KenmerkenList[]",
+  "KenmerkSections[].KenmerkenList[].EnergyData.EnergyLabel: str",
+  "KenmerkSections[].KenmerkenList[].EnergyLabel: str",
+  "KenmerkSections[].KenmerkenList[].Id: str",
+  "KenmerkSections[].KenmerkenList[].Index: int",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[]",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].Id: str",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].Index: int",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].KenmerkenList[]",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].Label: str",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].LabelStyle: str",
+  "KenmerkSections[].KenmerkenList[].KenmerkenList[].Value: str",
+  "KenmerkSections[].KenmerkenList[].Label: str",
+  "KenmerkSections[].KenmerkenList[].LabelStyle: str",
+  "KenmerkSections[].KenmerkenList[].PriceTooltip.LivingSpace: str",
+  "KenmerkSections[].KenmerkenList[].PriceTooltip.Price: str",
+  "KenmerkSections[].KenmerkenList[].PriceTooltip.PriceIcon: str",
+  "KenmerkSections[].KenmerkenList[].Value: str",
+  "KenmerkSections[].Title: str",
+  "Labels[]",
+  "Labels[].Text: str",
+  "Labels[].Type: str",
+  "ListingDescription.Description: str",
+  "ListingDescription.Title: str",
+  "Media.Brochure.CdnUrl: str",
+  "Media.Brochure.ProxyUrl: str",
+  "Media.FloorPlan.Items[]",
+  "Media.FloorPlan.Items[].DisplayName: str",
+  "Media.FloorPlan.Items[].EmbedUrl: str",
+  "Media.FloorPlan.Items[].Id: str",
+  "Media.FloorPlan.MediaBaseUrl: str",
+  "Media.FloorPlan.ThumbnailBaseUrl: str",
+  "Media.Layout.MainPhotoThumbnailIsVisible: bool",
+  "Media.Layout.MediaViewerIsVisible: bool",
+  "Media.Layout.PersonalContactBlockEnabled: bool",
+  "Media.Photos.Items[]",
+  "Media.Photos.Items[].Id: str",
+  "Media.Photos.MediaBaseUrl: str",
+  "Media.Photos.ThumbnailBaseUrl: str",
+  "Media.Photos360.Items[]",
+  "Media.Photos360.Items[].DisplayName: str",
+  "Media.Photos360.Items[].EmbedUrl: str",
+  "Media.Photos360.Items[].Id: str",
+  "Media.Photos360.MediaBaseUrl: str",
+  "Media.Photos360.ThumbnailBaseUrl: str",
+  "Media.Videos.Items[]",
+  "Media.Videos.Items[].Id: str",
+  "Media.Videos.MediaBaseUrl: str",
+  "Media.Videos.ThumbnailBaseUrl: str",
+  "ObjectInsights.Saves: str",
+  "ObjectInsights.Views: str",
+  "ObjectType: str",
+  "OfferingType: str",
+  "Price.IsAuction: bool",
+  "Price.NumericSellingPrice: int",
+  "Price.SellingPrice: str",
+  "Promo.Blikvanger.ShowLabel: bool",
+  "Promo.Blikvanger.Text: str",
+  "Promo.PromoText.ShowLabel: bool",
+  "Promo.PromoText.Text: str",
+  "PublicationDate: str",
+  "Share.Text: str",
+  "Share.Url: str",
+  "Status: str",
+  "Tracking.Values.broker_association: str",
+  "Tracking.Values.broker_id: int",
+  "Tracking.Values.brokers[]",
+  "Tracking.Values.brokers[].broker_association: str",
+  "Tracking.Values.brokers[].broker_id: int",
+  "Tracking.Values.global_id: int",
+  "Tracking.Values.listing_askingprice: int",
+  "Tracking.Values.listing_house_no: int",
+  "Tracking.Values.listing_house_no_addition: str",
+  "Tracking.Values.listing_offering_type: str",
+  "Tracking.Values.listing_place: str",
+  "Tracking.Values.listing_postal_code: str",
+  "Tracking.Values.listing_status: str",
+  "Tracking.Values.listing_type: str",
+  "Tracking.Values.main_broker_association: str",
+  "Tracking.Values.main_broker_id: int",
+  "Urls.FriendlyUrl.FullUrl: str",
+  "Urls.FriendlyUrl.RelativeUrl: str",
+  "Urls.ReportErrorUrl: str",
+  "VirtualStylerEnabled: bool",
+  "VirtualStylerListingId: str"
+ ],
+ "highlights_categorieen": [
+  "HomeTypeAndLayout",
+  "KitchenAndLiving",
+  "LocationAndSurroundings",
+  "LuxuryOrSmartFeatures",
+  "MaintenanceAndManagement",
+  "OutdoorSpaceAndViews"
+ ],
+ "kenmerk_secties": {
+  "Overdracht": [
+   "Aangeboden sinds",
+   "Aanvaarding",
+   "Bijdrage VvE",
+   "Status",
+   "Vraagprijs",
+   "Vraagprijs per m²"
+  ],
+  "Bouw": [
+   "Bouwjaar",
+   "Keurmerken",
+   "Soort appartement",
+   "Soort bouw",
+   "Soort dak",
+   "Specifiek"
+  ],
+  "Oppervlakten en inhoud": [
+   "Gebruiksoppervlakten",
+   "Inhoud"
+  ],
+  "Indeling": [
+   "Aantal badkamers",
+   "Aantal kamers",
+   "Aantal woonlagen",
+   "Badkamervoorzieningen",
+   "Gelegen op",
+   "Voorzieningen"
+  ],
+  "Energie": [
+   "Cv-ketel",
+   "Energielabel",
+   "Isolatie",
+   "Verwarming",
+   "Warm water"
+  ],
+  "Buitenruimte": [
+   "Achtertuin",
+   "Balkon/dakterras",
+   "Ligging",
+   "Ligging tuin",
+   "Tuin"
+  ],
+  "Parkeergelegenheid": [
+   "Soort parkeergelegenheid"
+  ],
+  "VvE checklist": [
+   "Inschrijving KvK",
+   "Jaarlijkse vergadering",
+   "Onderhoudsplan",
+   "Opstalverzekering",
+   "Periodieke bijdrage",
+   "Reservefonds aanwezig"
+  ],
+  "Bergruimte": [
+   "Schuur/berging",
+   "Voorzieningen"
+  ],
+  "Garage": [
+   "Soort garage"
+  ]
+ },
+ "market_insights_sleutels": [
+  "averageAskingPricePerM2: int",
+  "city: str",
+  "familiesWithChildren: float",
+  "inhabitants: int",
+  "neighbourhood: str"
+ ],
+ "voorbeeld_detail_ingekort": {
+  "_doc": "FICTIEF ingevuld, echte vorm. Adres, prijs, id's, media en tracking weggelaten.",
+  "Identifiers": {
+   "GlobalId": 0,
+   "TinyId": "(weggelaten)"
+  },
+  "OfferingType": "Sale",
+  "ObjectType": "Apartment",
+  "Status": "Available",
+  "IsSoldOrRented": false,
+  "ListingDescription": {
+   "Title": "Omschrijving",
+   "Description": "Licht appartement op de tweede woonlaag. Op loopafstand van het park."
+  },
+  "Highlights": {
+   "Model": "(naam van het taalmodel)",
+   "PromptVersion": "1.2.0",
+   "Collection": [
+    {
+     "Category": "LocationAndSurroundings",
+     "Title": "Rustig en centraal",
+     "Description": "Fictieve samenvatting van de ligging."
+    }
+   ]
+  },
+  "KenmerkSections": [
+   {
+    "Id": "indeling",
+    "Index": 4,
+    "Title": "Indeling",
+    "KenmerkenList": [
+     {
+      "Id": "indeling-generalfacilities",
+      "Index": 5,
+      "Label": "Voorzieningen",
+      "Value": "Mechanische ventilatie",
+      "LabelStyle": "None",
+      "KenmerkenList": []
+     }
+    ]
+   },
+   {
+    "Id": "buitenruimte",
+    "Index": 7,
+    "Title": "Buitenruimte",
+    "KenmerkenList": [
+     {
+      "Id": "buitenruimte-ligging",
+      "Index": 0,
+      "Label": "Ligging",
+      "Value": "Aan rustige weg en in woonwijk",
+      "LabelStyle": "None",
+      "KenmerkenList": []
+     }
+    ]
+   }
+  ],
+  "Advertising": {
+   "TargetingOptions": {
+    "buurt": "(buurtnaam)",
+    "tuin": "false",
+    "balkon": "true",
+    "cat7": "appartement"
+   }
+  }
+ },
+ "voorbeeld_market_insights": {
+  "city": "Den Haag",
+  "neighbourhood": "(buurtnaam)",
+  "inhabitants": "(bevolkingskenmerk, niet gelezen)",
+  "familiesWithChildren": "(bevolkingskenmerk, niet gelezen)",
+  "averageAskingPricePerM2": 5000
+ }
+}

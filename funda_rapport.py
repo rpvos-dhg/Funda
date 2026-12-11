@@ -225,8 +225,7 @@ def _schoon_markt_cache(cache: dict) -> dict:
         return [e for e in (inhoud.values() if isinstance(inhoud, dict) else [])
                 if isinstance(e, dict) and isinstance(e.get("data"), dict)]
 
-    for entry in elementen("market_insights"):
-        entry["data"] = _markt_allowlist(entry["data"])
+    cache.pop("market_insights", None)   # niet meer gebruikt (11 dec 2026); de bewaarde cijfers gaan weg
     for entry in elementen("broker"):
         entry["data"].pop("listings", None)
     return cache
@@ -240,7 +239,7 @@ def load_enrichment_cache() -> dict:
                 return _schoon_markt_cache(data)
         except Exception:
             pass
-    return {"price_history": {}, "market_insights": {}, "broker": {}}
+    return {"price_history": {}, "broker": {}}
 
 
 def save_enrichment_cache(cache: dict) -> None:
@@ -289,11 +288,11 @@ def verrijk_woning(f, d: dict, listing_obj, cache: dict) -> dict:
         changes = fetch_with_cache(cache, "price_history", woning_sleutel(d), 7,
                                    lambda: f.get_price_history(listing_obj if listing_obj is not None else url))
 
+    # Funda's buurtcijfers (market insights) worden niet meer opgehaald (besluit eigenaar, 11 dec 2026):
+    # die host heeft Disallow: / in robots.txt en valt buiten het besluit voor de detail-host. Het
+    # model vergelijkt daardoor niet meer met de vraagprijs per m2 in de buurt; de gemiddelde WOZ van
+    # het CBS staat in "Buurt en omgeving".
     markt = None
-    if hasattr(f, "get_market_insights") and city and buurt:
-        sleutel = "|".join(x.strip().lower() for x in (city, buurt))
-        markt = _markt_allowlist(fetch_with_cache(cache, "market_insights", sleutel, 30,
-                                                  lambda: _markt_allowlist(f.get_market_insights(city, buurt))))
 
     # Alleen naam en reviews van de makelaar. Zijn aanbod (get_broker_listings) wordt niet
     # opgehaald: een extra verzoek naar funda voor velden die niemand leest.
