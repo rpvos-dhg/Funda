@@ -936,7 +936,7 @@ def test_twijfel_naar_rapport() -> bool:
 
     def gedrag(n):
         if n == 1:
-            return [listing("g1", "Den Haag", "Bomenbuurt"), listing("g2", "Den Haag", "Leyenburg"),
+            return [listing("g1", "Den Haag", "Bomenbuurt"), listing("g2", "Den Haag", "Houtwijk"),
                     listing("g3", "Leidschendam-Voorburg", "Damsigt")]
         return []
 
@@ -952,13 +952,23 @@ def test_twijfel_naar_rapport() -> bool:
         fz.main()
     ok = check("alle drie in het rapport (twijfel is geen filter)", sorted(gezien) == ["g1", "g2", "g3"], str(gezien))
     ok &= check("gewone buurt: lege lijst", gezien.get("g1") == [], str(gezien.get("g1")))
-    ok &= check("twijfelbuurt: korte zin met de buurt", gezien.get("g2") == ["Twijfelbuurt Leyenburg (jouw lijst)."],
+    ok &= check("twijfelbuurt: korte zin met de buurt", gezien.get("g2") == ["Twijfelbuurt Houtwijk (jouw lijst)."],
                 str(gezien.get("g2")))
     ok &= check("gemeente Leidschendam-Voorburg: stad onduidelijk",
                 gezien.get("g3") == ["Stad onduidelijk: Leidschendam of Voorburg? Funda geeft alleen de gemeente."],
                 str(gezien.get("g3")))
     ok &= check("geen 'Onderaan gezet.' (dat zet het rapport erachter)",
                 not any("Onderaan" in t for v in gezien.values() for t in (v or [])))
+    return ok
+
+
+def test_leijenburg_uitgesloten() -> bool:
+    print("test: Leijenburg staat bij de uitgesloten buurten, in beide spellingen (keuze eigenaar)")
+    fz = maak_stub_funda(lambda _n: [])
+    ok = True
+    for naam in ("Leyenburg", "Leijenburg", "leijenburg"):
+        ok &= check(f"{naam} uitgesloten", bool(fz.is_uitgesloten_buurt(naam)))
+    ok &= check("niet meer bij de twijfelbuurten", not any("leyenburg" in b.lower() or "leijenburg" in b.lower() for b in fz.TWIJFEL_BUURTEN))
     return ok
 
 
@@ -2220,6 +2230,23 @@ def test_pool() -> bool:
     ok &= check("detail-call gecacht voor de rest van de run",
                 zoeker.get_listing(1000001) is not None and client.calls.count(1000001) == 1)
 
+    # Een nieuwbouwproject in de tracking (een oudere route): geen detail-call. Het endpoint geeft 204, en dat
+    # telde als storing voor DICHT_NA.
+    proj = "https://www.funda.nl/detail/nieuwbouw/den-haag/project-voorbeeldhof/40000001/"
+    tracking3 = {"40000001": {"last_seen": vandaag, "url": proj},
+                 "/detail/nieuwbouw/voorburg/project-proeftuin/40000002/": {"last_seen": vandaag},
+                 "1000001": {"last_seen": vandaag}}
+    client3 = Client()
+    fz.controleer_pool(fz.DetailCacheZoeker(client3), tracking3, set(), dagen=120, maximum=50, pauze=0)
+    ok &= check("project-URL: geen detail-call, niet als weg gemarkeerd",
+                not any("nieuwbouw" in str(c) or c in (40000001, 40000002) for c in client3.calls)
+                and len(client3.calls) == 1 and not any(r.get("weg") for r in tracking3.values()), str(client3.calls))
+    ok &= check("_pool_ident: alleen /detail/koop/ en oude vormen",
+                fz._pool_ident("40000001", {"url": proj}) is None
+                and fz._pool_ident("x", {"url": "https://www.funda.nl/detail/huur/den-haag/appartement-x/1/"}) is None
+                and fz._pool_ident("1000001", {}) == 1000001
+                and fz._pool_ident("x", {"url": "https://www.funda.nl/detail/koop/den-haag/appartement-x/1/"}) is not None)
+
     # Storing: alles faalt. Dan stoppen (main() maakt er exit 2 van), en mag er
     # niets als weg gemarkeerd worden, ook niet bij een woning die al twee
     # mislukkingen had.
@@ -2537,7 +2564,7 @@ def test_zoekroute_dicht() -> bool:
 
 def main() -> int:
     resultaten = [test_alles_faalt(), test_stille_lege_oogst(), test_normale_run(), test_prijs_onbekend(),
-                  test_prijs_onbekend_rapport(), test_markdown_living_area(), test_rapport_testdata(), test_rapport_rente_cache_ua(), test_geocoding(), test_verrijking_ruwe_velden(), test_twijfel_naar_rapport(), test_vul_summary_aan(),
+                  test_prijs_onbekend_rapport(), test_markdown_living_area(), test_rapport_testdata(), test_rapport_rente_cache_ua(), test_geocoding(), test_verrijking_ruwe_velden(), test_twijfel_naar_rapport(), test_leijenburg_uitgesloten(), test_vul_summary_aan(),
                   test_push_volgorde(), test_pushtekst(), test_auto_keten(), test_buurtfilter(), test_stadfilter(),
                   test_woningtypefilter(), test_zoekcriteria(), test_beschikbaarheid(),
                   test_pool(), test_pool_in_run(), test_sitemapbron_faalt_luid(),

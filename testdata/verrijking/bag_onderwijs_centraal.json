@@ -1,0 +1,55 @@
+{
+ "type": "FeatureCollection",
+ "timeStamp": "2026-12-11T22:33:47Z",
+ "numberReturned": 2,
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items?bbox=4.321777%2C52.079103%2C4.327623%2C52.082697&f=json&gebruiksdoel=%2Aonderwijsfunctie%2A&limit=100"
+  }
+ ],
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "gebruiksdoel": "onderwijsfunctie",
+    "identificatie": "0518010001643506",
+    "oppervlakte": 2928,
+    "pand.href": [
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/72e151f5-a4fd-5ba5-b3a7-eaf95723d0c9"
+    ],
+    "status": "Verblijfsobject in gebruik"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.3260088688528135,
+     52.08188891699084
+    ]
+   },
+   "id": "a06317e6-eefa-5ec2-8ac9-82d8c72646fe"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gebruiksdoel": "bijeenkomstfunctie,onderwijsfunctie",
+    "identificatie": "0518010001663178",
+    "oppervlakte": 22948,
+    "pand.href": [
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/c13cf967-c6c5-5668-b2c4-0c2def7e8e87"
+    ],
+    "status": "Verblijfsobject in gebruik"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.323406888411866,
+     52.08148371353309
+    ]
+   },
+   "id": "cbd929ce-da73-5da5-9a77-fcd84f5d8bb4"
+  }
+ ]
+}

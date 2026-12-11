@@ -1,0 +1,44 @@
+{
+ "_doc": "Eenmalige meting of nieuwbouw via de sitemaproute mee kan, 11 dec 2026, vanaf een sandbox (niet vanaf Actions). Clients: het vaste profiel uit funda_sitemap_zoek (UA, IMPERSONATE) voor www.funda.nl en de eerlijke client (funda_zoek.Funda) voor het detail-endpoint. Gebruikt: robots.txt, de index, 1 nieuwbouw-sitemap, 3 detail-calls en 1 projectpagina (403, daarna gestopt). sitemap-detail-nieuwbouw_ingekort.xml hiernaast is een ingekort deel van de echte sitemap (6 van 2.088 URL's; vorm, id's en lastmod ongewijzigd, de projectnamen fictief).",
+ "robots_www": "200; Allow /detail/, Sitemap: https://www.funda.nl/sitemap_index.xml/ (ongewijzigd sinds 6 nov 2026)",
+ "index": {
+  "status": 200,
+  "kinderen": ["koop1", "koop2", "koop3", "koop4", "huur", "nieuwbouw", "recreatie", "europe"],
+  "nieuwbouw_sitemaps": 1,
+  "nieuwbouw_url": "https://www.funda.nl/sitemap-detail-nieuwbouw.xml",
+  "nieuwbouw_lastmod": "2026-12-11T04:59:27+01:00 (zelfde snapshot als de koop-sitemaps)"
+ },
+ "nieuwbouw_sitemap": {
+  "status": 200,
+  "bytes": 480336,
+  "urls": 2088,
+  "url_vorm": "https://www.funda.nl/detail/nieuwbouw/<stad>/project-<naam>/<id>/",
+  "vormen": {"project": 2088, "woningtype": 0, "bouwnummer": 0, "koop_of_huur_in_pad": 0},
+  "lastmod_per_url": "2088 van 2088, oudste 2026-09-11, nieuwste 2026-12-11",
+  "gewijzigd_binnen_24_uur": 191,
+  "gewijzigd_binnen_7_dagen": 730,
+  "per_stad": {"den-haag": 40, "voorburg": 2, "leidschendam": 15, "rijswijk-zh": 8},
+  "den_haag_en_voorburg_gewijzigd": {"binnen_24_uur": 2, "binnen_7_dagen": 9},
+  "huur_in_projectnaam": 9,
+  "bouwnummer_in_projectnaam": 2,
+  "opmerking": "Het woord 'bouwnummer' of 'huur' staat alleen in de vrije projectnaam (bijv. 'nog 2 bouwnummers beschikbaar'); geen enkele URL wijst naar een bouwnummer of woningtype."
+ },
+ "detail_endpoint": {
+  "host": "listing-detail-page.funda.io",
+  "calls": 3,
+  "gemeten": [
+   {"stad": "den-haag", "tiny_id": "42079754", "soort": "project", "status": 204},
+   {"stad": "den-haag", "tiny_id": "43296771", "soort": "project", "status": 204},
+   {"stad": "voorburg", "tiny_id": "43207883", "soort": "project", "status": 204}
+  ],
+  "uitkomst": "204 zonder inhoud voor elk project: geen prijs, m2, status, type, coördinaten of opleverdatum. pyfunda maakt daar een LookupError van, en funda_zoek.Funda laat die staan als storing (geen 404/410). In de sitemapzoeker telt dat mee voor DICHT_NA: vijf projecten op rij zouden de run met exit 2 stoppen."
+ },
+ "projectpagina_www": {
+  "status": 403,
+  "opmerking": "Een projectpagina op www.funda.nl (om te zien hoe bouwnummers gelinkt zijn) gaf ook vanaf deze sandbox 403. Meteen gestopt; niet omzeild."
+ },
+ "niet_gemeten": [
+  "Of bouwnummers van nieuwbouwprojecten als /detail/koop/... in de koop-sitemaps staan (dan neemt de sitemaproute ze nu al mee als gewone koopwoning).",
+  "Welke velden het detail-endpoint voor zo'n bouwnummer geeft (construction_type, prijs 'vanaf', opleverdatum)."
+ ]
+}

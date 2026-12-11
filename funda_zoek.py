@@ -274,6 +274,8 @@ UITSLUIT_BUURTEN = [
     "Rivierenbuurt",  # Noord + Zuid: veel huur/belegging, hoge criminaliteit/overlast, grenst aan Schilderswijk/Laak
     "Laakhaven",  # Laakhaven-West/-Oost: bedrijvigheid/studentenbouw, grenst aan Laakkwartier/Schilderswijk
     "Duindorp",  # afgesproken 23 jul 2026 (PR #8, nooit gemerged): niet top gevonden, o.a. Tholensestraat
+    "Leyenburg",  # keuze eigenaar 11 dec 2026 (stond eerst bij de twijfelbuurten); CBS-spelling
+    "Leijenburg",  # zelfde buurt, spelling die funda ook gebruikt
 ]
 
 # Steden die je niet wil zien (substring match op city-veld, case-insensitive).
@@ -327,7 +329,6 @@ HUIS_SLUGS = {"huis", "woonhuis"}
 TWIJFEL_BUURTEN = [
     "Mariahoeve",
     "Houtwijk",
-    "Leyenburg",
 ]
 
 # Tekst-trefwoorden die op beleggingsobject of verhuurde staat wijzen.
@@ -811,8 +812,17 @@ class DetailCacheZoeker(DropIn):
         return listing
 
 
+def _is_project_url(u) -> bool:
+    """Een nieuwbouwproject of een ander soort detailpagina dan /detail/koop/: geen woning. Het detail-endpoint geeft
+    voor een project 204 zonder inhoud, en zo'n call telt als storing voor DICHT_NA (funda_sitemap_zoek, nieuwbouw)."""
+    s = str(u or "").lower()
+    return "/nieuwbouw/" in s or "/project-" in s or ("/detail/" in s and "/detail/koop/" not in s)
+
+
 def _pool_ident(sleutel: str, rec: dict):
-    """Waarmee get_listing deze woning kan ophalen, of None."""
+    """Waarmee get_listing deze woning kan ophalen, of None. Een project-URL: None, dus geen call."""
+    if _is_project_url(rec.get("url")) or _is_project_url(sleutel):
+        return None
     if rec.get("url"):
         return _volledige_url(rec["url"])
     if sleutel.isdigit():

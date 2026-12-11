@@ -65,12 +65,12 @@ avg_asking_price_per_m2, broker met name, review_average, review_count), _twijfe
 (als twijfel None is) en _zonder_prijs_gezien (JJJJ-MM-DD uit de sitemapcache: de woning
 stond eerder zonder vraagprijs te koop; "onbekend" als de dag niet is bijgehouden).
 routes: [{"label", "km", "soort": "weg"|"schatting"}]. twijfel: korte zinnen uit
-funda_zoek (bijv. "Twijfelbuurt Leyenburg (jouw lijst)."). verrijking: per bron
+funda_zoek (bijv. "Twijfelbuurt Houtwijk (jouw lijst)."). verrijking: per bron
 {"status": "ok"|"onbekend"|"budget"|"uit"|"niet_nodig", "data": {...}, "reden": str}
-of direct de data (kaal, zonder status). Bronnen: bag, fundering, geluid, buurt en, zonder
-scoregewicht, kerncijfers, veiligheid, lucht, klimaat en erfgoed (omgeving_items()). rente: dict uit
-funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud", "melding"}. Zonder rente:
-financien.rente.pct uit de config, anders STANDAARD_RENTE (4,11%, 6 juli 2026).
+of direct de data (kaal, zonder status). Bronnen: bag, fundering, geluid, buurt, school
+(_items_dichtbij()) en, zonder scoregewicht, kerncijfers, veiligheid, lucht, klimaat en erfgoed
+(omgeving_items()). rente: dict uit funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud",
+"melding"}. Zonder rente: financien.rente.pct uit de config, anders STANDAARD_RENTE (4,11%, 6 juli 2026).
 
 Uitvoer (het datacontract)
 ==========================
@@ -244,12 +244,14 @@ STANDAARD: dict = {
         "woonlasten": 1, "buitenruimte": 1, "oppervlak": 1, "woonlaag_lift": 1, "reisafstand": 1,
         "energielabel": 1, "erfpacht": 1, "vve": 1, "fundering": 1, "geluid": 1, "buurt": 1,
         "staat": 1, "clausules": 1, "markt": 1, "parkeren": 0, "schuin_dak": 1,
+        "dichtbij": 1,
         "_bereik": {
             "woonlasten": [-1.5, 1.5], "buitenruimte": [-1.5, 1.5], "oppervlak": [-1.0, 1.0],
             "woonlaag_lift": [-1.5, 0.0], "reisafstand": [-1.0, 1.0], "energielabel": [-1.0, 0.0],
             "erfpacht": [-2.0, 0.0], "vve": [-1.5, 0.5], "fundering": [-2.0, 0.5], "geluid": [-1.5, 0.0],
             "buurt": [-1.0, 0.5], "staat": [-1.5, 0.0], "clausules": [-1.0, 0.0], "markt": [-0.5, 0.5],
             "parkeren": [0.0, 0.5], "schuin_dak": [-1.0, 0.0],
+            "dichtbij": [-1.0, 0.0],
         },
     },
     "drempels": {
@@ -279,6 +281,8 @@ STANDAARD: dict = {
         "inhoud_per_m2_hoog": 3.3,
         "bouwjaar_verschil_bag_funda": 5,
         "schuin_dak_punten": -0.5,              # woonruimte onder een schuin dak (zeker); 0 = alleen melden
+        # Onderwijsgebouw dichtbij (wens eigenaar, 11 dec 2026), hemelsbreed. Zie _items_dichtbij.
+        "school_let_op_m": 75, "school_info_m": 150, "school_punten": -0.5,
         # Open bronnen van 18 nov 2026: alleen voor "let op" zonder punten (gewichten volgen later).
         "no2_eu_2030": 20, "no2_who": 10, "no2_eu_grens": 40,
         "pm25_eu_2030": 10, "pm25_who": 5, "pm25_eu_grens": 25,
@@ -1030,9 +1034,16 @@ _MAANDNAAM = (r"(?:januari|februari|maart|april|mei|juni|juli|augustus|september
 _MODAAL_VOOR = re.compile(r"\b(?:kan|kunnen|kunt|zou|zouden|wil|mogelijk|mogelijkheid|omzetten|omzetting|overstappen"
                           r"|optie|desgewenst|afkopen|afkoopsom)\b")
 _MODAAL_NA = re.compile(r"\s*(?:kan\b|kunnen\b|worden\b|te\s+worden\b|is\s+mogelijk\b|mogelijk\b)")
-_ERFPACHT_EIND = re.compile(r"(?:afgekocht|vooruitbetaald|afkoop)\s+tot\s+(?:en\s+met\s+)?"
-                            r"(?:\d{1,2}[-./]\d{1,2}[-./]|\d{1,2}\s+" + _MAANDNAAM + r"\s+|(?:eind|einde|begin|medio|ultimo)\s+)?"
-                            r"((?:20|21)\d{2})\b")
+_DATUM_VOOR_JAAR = (r"(?:\d{1,2}[-./]\d{1,2}[-./]|\d{1,2}\s+" + _MAANDNAAM + r"\s+|(?:eind|einde|begin|medio|ultimo)\s+)?")
+_TOT = r"(?:tot\s+(?:en\s+met\s+|in\s+|het\s+jaar\s+)?|t/m\s+)"
+# Einde van de afkoop: 'afgekocht tot (en met) 31-12-2045', 'afgekocht t/m 2058', of het jaar ervóór:
+# 'de canon is tot 2050 afgekocht', 'tot 1 januari 2061 vooruit betaald'.
+_ERFPACHT_EIND = re.compile(r"(?:afgekocht|vooruit\s?betaald|afkoop)\s+" + _TOT + _DATUM_VOOR_JAAR + r"((?:20|21)\d{2})\b"
+                            r"|\b" + _TOT + _DATUM_VOOR_JAAR + r"((?:20|21)\d{2})\s+(?:(?!niet\b)\w+\s+)?"
+                            r"(?:afgekocht|vooruit\s?betaald)\b")
+_AFKOOP_TOT_ZONDER_JAAR = re.compile(r"(?:afgekocht|vooruit\s?betaald)\s+(?:tot|t/m)\b")
+_NIET_AFGEKOCHT = re.compile(r"\bniet\s+(?:\w+\s+){0,2}afgekocht")
+CANON_MAX_JAAR = 10_000   # een hoger bedrag per jaar is voor een appartement onwaarschijnlijk: onbekend
 
 
 def _zinsdeel_voor(t: str, i: int) -> str:
@@ -1052,61 +1063,270 @@ def _feitelijk(t: str, patroon: str) -> bool:
 # of 'belast met', 'in', 'op', 'sprake van' ertussen: 'geen erfpacht', 'zonder erfpacht', 'niet belast
 # met (de) erfpacht', 'niet in erfpacht', 'geen sprake van erfpacht'. Niet: 'niet in eigendom maar in
 # erfpacht', 'Geen VvE-bijdrage, wel erfpacht', 'Niet afgekocht: erfpacht loopt tot 2045'.
+# Of direct erna: 'Erfpacht: n.v.t.', 'erfpacht: nee'.
 _ERFPACHT_ONTKEND = re.compile(r"\b(?:geen|niet|zonder)\s+(?:(?:belast\s+met|in|op|sprake\s+van)\s+)?"
                                r"(?:(?:de|het|een)\s+)?$")
+_ERFPACHT_ONTKEND_NA = re.compile(r"\s*[:\-]?\s*(?:n\.?v\.?t|nee)\b")
+_ERF_WOORD = re.compile(r"erfpacht|\bcanon")
+# Een zin over een ander pand ('het naastgelegen kantoorpand staat op erfpacht') zegt niets over deze woning,
+# tenzij de zin de woning zelf ook noemt.
+_ANDER_PAND = re.compile(r"\b(?:naastgelegen|buurpand\w*|belendend\w*|aangrenzend\w*|de\s+buren|overbuur\w*)\b")
+_DEZE_WONING = re.compile(r"\b(?:appartement|woning|dit|deze)\b")
+_AFKORTING = {"ca", "o.a", "m.i.v", "incl", "excl", "bijv", "nr", "resp", "ong", "circa", "min", "max", "t.w",
+              "i.v.m", "zgn", "evt", "vlgs", "jl", "a.s", "jan", "feb", "mrt", "apr", "jun", "jul", "aug", "sep", "sept",
+              "okt", "nov", "dec"}
+# Bedrag: '€ 1.234', '€1.234,56', 'EUR 1.020', '760 euro', '431,-' (zonder valuta alleen met ',-' of ',00').
+_BEDRAG = re.compile(r"(?:€|\beur\b\.?|\beuro\b)\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2}|,-{1,2})?"
+                     r"|\b(\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2}|,-)?\s*(?:euro|eur)\b"
+                     r"|\b(\d{1,3}(?:\.\d{3})+|\d+),(?:-|00)(?!\d)")
+_PERIODE_NA = re.compile(r"\s*\(?\s*(per\s+jaar|per\s+annum|p\.\s?j\b\.?|p/j\b|/\s*jaar|per\s+maand|per\s+mnd\b\.?"
+                         r"|p\.\s?m\b\.?|p/m\b|/\s*maand|/\s*mnd\b|per\s+kwartaal|per\s+half\s?jaar)")
+_PERIODE_VOOR = re.compile(r"\b(jaarlijks\w*|maandelijks\w*|per\s+jaar|per\s+maand|per\s+kwartaal|per\s+half\s?jaar)\b")
+# Kostenwoorden van iets anders dan de canon: staat zo'n woord het dichtst vóór het bedrag, dan hoort het daarbij.
+# Hele woorden: 'koopprijs', 'vraagprijs' en 'prijs' wel, 'prijspeil' en 'grondprijs' niet (die horen bij de canon).
+# Een parkeerplaats of berging is een ding, geen kostenpost: 'canon parkeerplaats € 150 per jaar' is een canon.
+_ANDERE_KOSTEN = re.compile(r"\b(?:vve|servicekosten|bijdrage\w*|servicebijdrage\w*|stook\w*"
+                            r"|energie(?:kosten|lasten|rekening)?|voorschot\w*|parkeer(?:kosten|vergunning|geld)|huur\w*"
+                            r"|hypotheek\w*|woonlasten|ozb|\w*belasting\w*|\w*verzekering\w*|afkoop\w*|afkopen|koopsom"
+                            r"|koopprijs|vraagprijs|prijs|woz|reservefonds)\b")
+# De canon zit in de VvE-bijdrage: alleen als 'inclusief', 'incl.' of 'inbegrepen' direct bij canon of erfpacht staat
+# ('servicekosten inclusief erfpachtcanon', 'de canon van € 300 per jaar zit in de servicekosten'). Met een
+# ontkenning in of vlak voor de treffer ('niet inbegrepen', 'zit niet in', 'exclusief') blijft de canon staan.
+_CANON_IN_VVE = re.compile(r"\b(?:inclusief|incl\b\.?)\s+(?:de\s+|het\s+)?(?:erfpacht\w*|canon\w*)"
+                           r"|(?:erfpacht\w*|\bcanon\w*)(?:\s+van\s+[^,;]{0,25}?)?\s+(?:(?:is|zit|zijn|wordt)\s+)?"
+                           r"(?:inbegrepen|zit\s+in|in\s+de\s+(?:vve\w*|servicekosten|bijdrage)|onderdeel\s+van|via\s+de\s+vve)")
+_VVE_WOORD = re.compile(r"vve|servicekosten|bijdrage")
+# Een canon die pas later ingaat: 'vanaf 2030 bedraagt de canon', 'afgekocht tot 2045, daarna canon ...'. Het jaar
+# beslist (_later): 'met ingang van 1 januari 2024 bedraagt de canon' is in 2026 de canon van nu.
+_LATER_VANAF = re.compile(r"\b(?:vanaf|met\s+ingang\s+van|m\.i\.v\b\.?|ingaande)")
+_LATER_NA = re.compile(r"\b(?:daarna|nadien|na\s+afloop|nieuwe\s+canon|toekomstige)")
+_LATER_NA_JAAR = re.compile(r"\bna\s+(?:\d{1,2}[-./]\d{1,2}[-./])?((?:20|21)\d{2})\b")
+_JAARTAL = re.compile(r"\b((?:19|20|21)\d{2})\b")
+# Waar een canon voor is: twee canons tellen alleen samen op als ze over verschillende dingen gaan.
+_CANON_OBJECT = (("woning", re.compile(r"\b(?:appartement\w*|woning|bovenwoning|benedenwoning)\b")),
+                 ("parkeren", re.compile(r"\b(?:parkeer\w*|garage\w*|(?:garage|motor|fiets)?box\w*|\w*stalling\w*)\b")),
+                 ("berging", re.compile(r"\bberging\w*\b")))
+CANON_LASTEN_MIN = 100   # een bedrag zonder periode in 'Lasten' onder deze grens kan per maand zijn: onbekend
+
+
+def _regels_samen(t: str) -> str:
+    """Een regeleinde na een kort kopje zonder punt ('Erfpacht', 'Canon:') hoort bij dezelfde zin."""
+    uit: list[str] = []
+    for regel in t.split("\n"):
+        vorige = uit[-1].strip() if uit else ""
+        if (vorige and regel.strip() and not re.search(r"[.;!?]$", vorige)
+                and (vorige.endswith(":") or len(vorige) <= 30)):
+            uit[-1] = uit[-1].rstrip() + " " + regel.strip()
+        else:
+            uit.append(regel)
+    return "\n".join(uit)
+
+
+def _zinnen(t: str) -> list[str]:
+    """Zinnen, gesplitst op . ; ! ? en regeleinde; niet na een afkorting als 'ca.' en niet in 1.250 of 31.12.2056.
+    Een regeleinde na een kort kopje zonder punt splitst niet (_regels_samen)."""
+    t = _regels_samen(t)
+    zinnen, begin = [], 0
+    for m in re.finditer(r"[.;!?](?=\s|$)|\n+", t):
+        woord = re.search(r"([\w./]*)$", t[begin:m.start()]).group(1)
+        if m.group(0) == "." and woord in _AFKORTING:
+            continue
+        zinnen.append(t[begin:m.end()].strip())
+        begin = m.end()
+    zinnen.append(t[begin:].strip())
+    return [z for z in zinnen if z]
 
 
 def _erfpacht_genoemd(t: str) -> bool:
-    """'erfpacht' in de tekst, maar niet direct ontkend ('geen erfpacht', 'niet belast met erfpacht')."""
-    return any(not _ERFPACHT_ONTKEND.search(t[max(0, m.start() - 40):m.start()]) for m in re.finditer(r"erfpacht", t))
+    """'erfpacht' in de tekst, maar niet direct ontkend ('geen erfpacht', 'niet belast met erfpacht', 'erfpacht: n.v.t.')."""
+    return any(not (_ERFPACHT_ONTKEND.search(t[max(0, m.start() - 40):m.start()])
+                    or _ERFPACHT_ONTKEND_NA.match(t, m.end()))
+               for m in re.finditer(r"erfpacht", t))
 
 
-def erfpacht(ch: dict, tekst: str) -> dict:
-    """{"status", "canon_jaar", "eind", "bron"}. Status: eigen, eeuwig_afgekocht, afgekocht_tot,
-    afgekocht_looptijd_onbekend, eeuwig_canon, voortdurend, erfpacht_onduidelijk, onbekend.
+def _erfpachtwoord_bij(tekst: str, b: re.Match) -> int | None:
+    """Begin van het erfpachtwoord waar bedrag b bij hoort, of None. Ja als het laatste kostenwoord ervóór (hooguit
+    60 tekens, geen ander bedrag ertussen) een erfpachtwoord is, of als er geen kostenwoord vóór staat en 'canon' of
+    'erfpacht' kort volgt ('€ 1.234 per jaar aan canon'). 'Servicekosten € 120 per maand (zonder erfpacht)': nee."""
+    woorden = list(re.finditer(_ERF_WOORD.pattern + "|" + _ANDERE_KOSTEN.pattern, tekst[:b.start()]))
+    if woorden:
+        w = woorden[-1]
+        ok = (bool(_ERF_WOORD.fullmatch(w.group(0))) and b.start() - w.end() <= 60
+              and not _BEDRAG.search(tekst, w.end(), b.start()))
+        return w.start() if ok else None
+    return b.start() if re.match(r"[^.;€]{0,25}?(?:" + _ERF_WOORD.pattern + ")", tekst[b.end():]) else None
 
-    Kenmerken 'Eigendomssituatie' en 'Lasten' eerst. In tekst: €-teken, NL-duizendtallen,
-    eenheid, ontkenning ('niet afgekocht', 'geen erfpacht'); alleen een feitelijke afkoop telt
-    ('is afgekocht', niet 'kan worden afgekocht' of 'afkopen is mogelijk'); een einddatum alleen na
-    'afgekocht/vooruitbetaald tot', ook met een maandnaam ('tot 1 januari 2035')."""
+
+def _later(voor: str, jaar_nu: int) -> bool:
+    """Gaat een canon met deze tekst ervóór pas later in? 'Vanaf 2030', 'na 2045', 'daarna' na 'afgekocht tot
+    2045': ja. 'Met ingang van 1 januari 2024', 'na 2019', 'tot 2019 afgekocht, daarna': nee (al ingegaan). Zonder
+    jaar bij 'vanaf' of 'daarna': ja, bij twijfel geen canon."""
+    for m in _LATER_VANAF.finditer(voor):
+        j = _JAARTAL.search(voor, m.end(), m.end() + 25)
+        if not j or int(j.group(1)) > jaar_nu:
+            return True
+    if any(int(m.group(1)) >= jaar_nu for m in _LATER_NA_JAAR.finditer(voor)):
+        return True
+    for m in _LATER_NA.finditer(voor):
+        ervoor = _JAARTAL.findall(voor, 0, m.start())
+        erna = _JAARTAL.search(voor, m.end(), m.end() + 25)
+        j = int(erna.group(1)) if erna else int(ervoor[-1]) if ervoor else None
+        if j is None or j >= jaar_nu:
+            return True
+    return False
+
+
+def _canon_object(venster: str) -> str | None:
+    """Waar de canon voor is: 'woning', 'parkeren', 'berging', None (niet genoemd) of '?' (meer dan één)."""
+    soorten = {naam for naam, p in _CANON_OBJECT if p.search(venster)}
+    return soorten.pop() if len(soorten) == 1 else ("?" if soorten else None)
+
+
+def _canon_delen(tekst: str, jaar_nu: int, kenmerk: bool = False) -> tuple[list[tuple[int, str | None]], bool]:
+    """([(canon per jaar, object)], twijfel). In tekst alleen een bedrag mét periode waarvan het dichtstbijzijnde
+    kostenwoord ervóór een erfpachtwoord is, of zonder kostenwoord ervóór kort gevolgd door 'canon' of 'erfpacht'.
+    In het kenmerk 'Lasten' gaat alles over erfpacht; een bedrag zonder periode is per jaar, behalve onder
+    CANON_LASTEN_MIN (dat kan per maand zijn: twijfel). Een canon die later ingaat of een onwaarschijnlijk bedrag:
+    twijfel, niet in de lijst."""
+    delen: list[tuple[int, str | None]] = []
+    twijfel = False
+    vorig_eind = 0
+    for b in _BEDRAG.finditer(tekst):
+        bedrag = _getal(next(g for g in b.groups() if g))
+        voor = tekst[:b.start()]
+        begin = 0 if kenmerk else _erfpachtwoord_bij(tekst, b)
+        if begin is None:
+            continue
+        begin = vorig_eind if kenmerk else min(begin, b.start())
+        vorig_eind = b.end()
+        per_na = _PERIODE_NA.match(tekst, b.end())
+        per = per_na.group(1) if per_na else None
+        if per is None:
+            pv = _PERIODE_VOOR.findall(voor[-60:])
+            per = pv[-1] if pv else None
+        if not bedrag:
+            continue
+        if per is None:
+            if not kenmerk:
+                continue
+            if bedrag < CANON_LASTEN_MIN:
+                twijfel = True
+                continue
+            per = "jaar"
+        p = re.sub(r"\s", "", per)
+        factor = (12 if ("maand" in p or "mnd" in p or p.startswith(("p.m", "p/m"))) else 4 if "kwartaal" in p
+                  else 2 if "half" in p else 1)
+        if _later(voor, jaar_nu) or bedrag * factor > CANON_MAX_JAAR:
+            twijfel = True
+            continue
+        na = re.match(r"[^,;€]{0,30}", tekst[b.end():]).group(0)
+        na = re.split(r"\ben\b|canon|erfpacht", na)[0]
+        delen.append((int(round(bedrag * factor)), _canon_object(tekst[begin:b.start()] + " " + na)))
+    return delen, twijfel
+
+
+def _canon_som(delen: list[tuple[int, str | None]]) -> tuple[int | None, list[int] | None]:
+    """(canon per jaar, delen of None). Eén bedrag, of hetzelfde bedrag vaker: dat bedrag. Verschillende bedragen
+    voor verschillende dingen (appartement en parkeerplaats; hooguit één zonder genoemd ding): de som. Anders
+    twijfel: (None, None), nooit een verzonnen canon."""
+    if not delen:
+        return None, None
+    uniek: list[tuple[int, str | None]] = []
+    for bedrag, obj in delen:
+        # Hetzelfde bedrag nog eens, voor hetzelfde ding of zonder genoemd ding: niet dubbel tellen.
+        if any(bedrag == b and (obj == o or obj is None or o is None) for b, o in uniek):
+            continue
+        uniek.append((bedrag, obj))
+    if len(uniek) == 1:
+        return uniek[0][0], None
+    objecten = [o for _b, o in uniek if o is not None]
+    if "?" in objecten or len(uniek) - len(objecten) > 1 or len(set(objecten)) != len(objecten):
+        return None, None
+    return sum(b for b, _o in uniek), [b for b, _o in uniek]
+
+
+def _canon_in_vve(z: str) -> bool:
+    """Zegt deze zin dat de canon in de VvE-bijdrage of de servicekosten zit (zonder ontkenning)?"""
+    return bool(_VVE_WOORD.search(z)) and any(
+        not re.search(r"\b(?:niet|geen|excl\w*)\b", z[max(0, m.start() - 12):m.end()])
+        for m in _CANON_IN_VVE.finditer(z))
+
+
+def erfpacht(ch: dict, tekst: str, vandaag=None) -> dict:
+    """{"status", "canon_jaar", "canon_delen", "eind", "bron"}. Status: eigen, eeuwig_afgekocht, afgekocht_tot,
+    afgekocht_looptijd_onbekend, eeuwig_canon, voortdurend, erfpacht_onduidelijk, onbekend. canon_delen: de
+    bedragen per jaar als canon_jaar een optelling is (appartement en parkeerplaats), anders None.
+
+    Kenmerken 'Eigendomssituatie' en 'Lasten' eerst: 'Volle eigendom' of 'Eigen grond' gaat voor op de tekst,
+    een kenmerk zonder eigendom of erfpacht ('Onbekend', 'Zie akte') telt niet. In de tekst alleen zinnen met
+    'erfpacht' of 'canon' (niet over een ander pand), plus een volgende zin die met 'afgekocht' begint.
+    Een canon alleen als bedrag en periode in dezelfde zin bij een erfpachtwoord staan (_canon_delen); twee canons
+    voor verschillende dingen tellen op (_canon_som); bij twijfel geen canon, nooit een verzonnen bedrag. Alleen
+    een feitelijke afkoop telt ('is afgekocht', niet 'kan worden afgekocht', niet 'niet eeuwigdurend afgekocht');
+    een afgekochte erfpacht heeft geen canon, tenzij de afkoop vóór dit jaar afliep ('was tot 2019 afgekocht,
+    daarna canon € 700 per jaar'). Een einddatum alleen bij 'afgekocht/vooruitbetaald tot', ook 't/m', met een
+    maandnaam of met het jaar ervóór ('tot 2050 afgekocht'). vandaag bepaalt wat 'later' is (_later)."""
+    jaar_nu = _datum(vandaag, date.today()).year
     eig = (ch.get("Eigendomssituatie") or "").lower()
     lasten = (ch.get("Lasten") or "").lower()
     t = (tekst or "").lower()
-    info = {"status": "onbekend", "canon_jaar": None, "eind": None, "bron": "niet vermeld"}
-    # Een canon met bedrag betekent erfpacht, ook als 'zonder erfpacht' elders 'exclusief' bedoelt
-    # ('Servicekosten € 120 (zonder erfpacht). Canon € 350 per jaar.'): dan nooit 'eigen grond'.
-    erfpacht_in_tekst = _erfpacht_genoemd(t) or bool(re.search(r"\bcanon\b.{0,60}€|€.{0,40}\bcanon\b", t))
-    if eig:
-        info["bron"] = "kenmerk 'Eigendomssituatie'"
-        if "volle eigendom" in eig:
-            info["status"] = "eigen"
-            return info
-    elif not erfpacht_in_tekst and (re.search(r"(?<!geen )(?<!niet op )\beigen grond\b", t) or "erfpacht" in t):
-        # 'eigen grond', of alleen een ontkende erfpacht ('geen erfpacht'): eigen grond.
-        return {"status": "eigen", "canon_jaar": None, "eind": None, "bron": "advertentietekst"}
-    if not (eig or erfpacht_in_tekst):
-        return info
-    if info["bron"] == "niet vermeld":
-        info["bron"] = "advertentietekst"
-    voortdurend = "voortdurend" in eig or re.search(r"voortdurende\s+erfpacht", t)
-    eeuwig = "eeuwigdurend" in eig or _feitelijk(t, r"eeuwigdurend")
-    niet_afgekocht = re.search(r"niet\s+(?:is\s+)?afgekocht|canon\s+niet\s+afgekocht", t + " " + lasten)
-    afgekocht = (("afgekocht" in lasten and not re.search(r"niet\s+afgekocht", lasten))
-                 or (not niet_afgekocht and _feitelijk(t, r"\b(?:afgekocht|vooruitbetaald|afkoop\s+tot)\b")))
-    jaar = _ERFPACHT_EIND.search(lasten + " " + t)
+    eig_erf = "erfpacht" in eig
+    if not eig_erf and ("volle eigendom" in eig or re.search(r"(?<!geen )\beigen grond\b", eig)):
+        return {"status": "eigen", "canon_jaar": None, "canon_delen": None, "eind": None,
+                "bron": "kenmerk 'Eigendomssituatie'"}
+    zinnen = _zinnen(t)
+    rel = []
+    for i, z in enumerate(zinnen):
+        if _ERF_WOORD.search(z) and not (_ANDER_PAND.search(z) and not _DEZE_WONING.search(z)):
+            rel.append(z)
+            if i + 1 < len(zinnen) and re.match(r"\W*(?:afgekocht|vooruit\s?betaald|eeuwigdurend)", zinnen[i + 1]):
+                rel.append(zinnen[i + 1])
+    r = " ".join(rel)
+    lasten_delen, lasten_twijfel = _canon_delen(lasten, jaar_nu, kenmerk=True) if lasten else ([], False)
+    lasten_canon, lasten_som = _canon_som(lasten_delen)
+    tekst_delen, tekst_twijfel = [], False
+    # Zegt een zin dat de canon in de VvE-bijdrage zit, dan geen canon uit de tekst (niet dubbel rekenen).
+    if not any(_canon_in_vve(z) for z in rel):
+        for z in rel:
+            d_, tw = _canon_delen(z, jaar_nu)
+            tekst_delen += d_
+            tekst_twijfel |= tw
+    tekst_canon, tekst_som = _canon_som(tekst_delen)
+    tekst_twijfel |= bool(tekst_delen) and tekst_canon is None
+    # Erfpacht in de tekst: 'erfpacht' zonder ontkenning, of 'canon' met een bedrag of met 'afgekocht' in dezelfde zin.
+    erf_tekst = (any(_erfpacht_genoemd(z) for z in rel) or bool(tekst_canon) or tekst_twijfel
+                 or any(re.search(r"\bcanon\b.*(?:afgekocht|vooruit\s?betaald|€)|(?:afgekocht|vooruit\s?betaald|€).*\bcanon\b", z)
+                        for z in rel))
+    erf_lasten = "afgekocht" in lasten or bool(lasten_canon) or bool(lasten_delen)
+    if eig_erf:
+        bron = "kenmerk 'Eigendomssituatie'"
+    elif erf_tekst:
+        bron = "advertentietekst"
+    elif erf_lasten:
+        bron = "kenmerk 'Lasten'"
+    elif (re.search(r"(?<!geen )(?<!niet op )(?<!niet )\beigen grond\b", t)
+          or re.search(r"(?<!geen )(?<!niet in )(?<!niet )\bvolle eigendom\b", t)
+          or any("erfpacht" in z for z in rel)):
+        # 'eigen grond', 'volle eigendom', of alleen een ontkende erfpacht ('geen erfpacht'): eigen grond.
+        return {"status": "eigen", "canon_jaar": None, "canon_delen": None, "eind": None, "bron": "advertentietekst"}
+    else:
+        return {"status": "onbekend", "canon_jaar": None, "canon_delen": None, "eind": None, "bron": "niet vermeld"}
+    info = {"status": "onbekend", "canon_jaar": None, "canon_delen": None, "eind": None, "bron": bron}
+    voortdurend = "voortdurend" in eig or re.search(r"voortdurende\s+erfpacht|erfpacht\s*\(?\s*voortdurend", r)
+    eeuwig = "eeuwigdurend" in eig or "eeuwigdurend" in lasten or _feitelijk(r, r"(?<!niet )(?<!geen )eeuwigdurend")
+    niet_afgekocht = _NIET_AFGEKOCHT.search(r + " " + lasten)
+    afgekocht = (("afgekocht" in lasten and not _NIET_AFGEKOCHT.search(lasten))
+                 or (not niet_afgekocht and _feitelijk(r, r"\b(?:afgekocht|vooruit\s?betaald|afkoop\s+tot)\b")))
+    jaar = _ERFPACHT_EIND.search(lasten + " " + r)
     if jaar:
-        info["eind"] = int(jaar.group(1))
+        info["eind"] = int(jaar.group(1) or jaar.group(2))
     # 'afgekocht tot ...' zonder leesbaar jaar is geen eeuwigdurende afkoop.
-    tot_zonder_jaar = not jaar and re.search(r"(?:afgekocht|vooruitbetaald)\s+tot\b", lasten + " " + t)
-    canon_txt = lasten if "€" in lasten else ""
-    if not canon_txt:
-        # De eerste zin met 'canon' en een bedrag, tot het einde van de zin (niet tot de punt in 1.250).
-        canon_txt = next((z.group(0) for z in re.finditer(r"canon.*?(?:\.\s|;|$)", t) if "€" in z.group(0)), "")
-    canon = re.search(r"€\s*([\d.,\-]+)\s*(?:per\s+)?(jaar|maand|halfjaar|kwartaal)?", canon_txt)
-    if canon and not afgekocht:
-        bedrag = _getal(canon.group(1))
-        per = canon.group(2) or "jaar"
-        info["canon_jaar"] = int(round(bedrag * {"jaar": 1, "maand": 12, "halfjaar": 2, "kwartaal": 4}[per])) if bedrag else None
+    tot_zonder_jaar = not jaar and _AFKOOP_TOT_ZONDER_JAAR.search(lasten + " " + r)
+    # Het kenmerk gaat voor; zegt het niets bruikbaars, dan de tekst.
+    canon, som = (lasten_canon, lasten_som) if lasten_canon else (tekst_canon, tekst_som)
+    afkoop_voorbij = bool(afgekocht and info["eind"] and info["eind"] < jaar_nu)
+    if canon and (not afgekocht or afkoop_voorbij):
+        info["canon_jaar"], info["canon_delen"] = canon, som
     if afgekocht:
         info["status"] = ("afgekocht_tot" if info["eind"] else "eeuwig_afgekocht" if eeuwig and not tot_zonder_jaar
                           else "afgekocht_looptijd_onbekend")
@@ -1584,7 +1804,10 @@ def _dag_kort(x: date) -> str:
 # Onderdeel van de items uit de open bronnen van 18 nov 2026. Geen gewicht en geen bereik: ze tellen
 # niet mee in de score tot de spreiding tussen buurten bekend is. funda_ui toont ze in een eigen blok.
 OMGEVING = "omgeving"
-INFO_TONEN = (OMGEVING,)
+# Onderdeel "dichtbij": een onderwijsgebouw heel dichtbij (_items_dichtbij). Telt wel mee in de score; alleen
+# het informatieve item (75 tot 150 m, 0 punten) staat in het blok van de omgeving.
+DICHTBIJ = "dichtbij"
+INFO_TONEN = (OMGEVING, DICHTBIJ)
 # Informatieve items over de woning zelf ("Schuin dak: mogelijk", "Eerder zonder prijs"): funda_ui toont ze
 # in het blok Woning, de markdown in een eigen regel.
 INFO_WONING = ("prijsverloop", "schuin_dak")
@@ -2095,16 +2318,30 @@ _ERFPACHT_ITEM = {
     "eeuwig_afgekocht": ("goed", "Erfpacht", "eeuwigdurend afgekocht", 0.0, "erfpacht afgekocht", None),
     "voortdurend": ("sterk", "Erfpacht", "voortdurend, canon herzien", -1.5, "voortdurende erfpacht",
                     "Vraag wanneer het tijdvak afloopt en wat de nieuwe canon wordt."),
-    "afgekocht_looptijd_onbekend": _ERFPACHT_ONDUIDELIJK,
+    "afgekocht_looptijd_onbekend": ("let_op", "Erfpacht", "afgekocht, einddatum onbekend", -0.5, "erfpacht onduidelijk",
+                                    "Vraag tot wanneer de canon is afgekocht en wat hij daarna wordt."),
     "erfpacht_onduidelijk": _ERFPACHT_ONDUIDELIJK,
     "onbekend": ("onbekend", "Eigendom", "niet vermeld", 0.0, "eigendom onbekend", "Vraag of het eigen grond of erfpacht is."),
 }
+
+
+def _canon_uitleg(erf: dict) -> str:
+    """'De canon zit in je woonlasten en in de leentoets.', met de optelling als het er twee waren."""
+    delen = erf.get("canon_delen")
+    som = f" Opgeteld: {' + '.join(eur(x) for x in delen)} per jaar." if delen else ""
+    return "De canon zit in je woonlasten en in de leentoets." + som
 
 
 def _items_erfpacht(erf: dict, jaar_nu: int, dr: dict) -> list[dict]:
     st, bron, eind, canon = erf["status"], erf["bron"], erf["eind"], erf["canon_jaar"]
     if st == "afgekocht_tot":
         jaren = eind - jaar_nu
+        if jaren < 0 and canon:
+            # De afkoop liep af en de canon van nu staat erbij: die zit in de woonlasten, de rest is onbekend.
+            oord, _l, _w, p, kort, _v = _ERFPACHT_ONDUIDELIJK
+            return [_item("erfpacht", oord, "Erfpachtcanon", f"{eur(canon)} per jaar, afkoop tot {eind}", bron, p,
+                          kort=kort, vraag="Vraag de erfpachtakte en de datum van de volgende herziening.",
+                          uitleg=_canon_uitleg(erf))]
         p = 0.0 if jaren >= dr["erfpacht_afkoop_middel_jaren"] else (-1.0 if jaren >= dr["erfpacht_afkoop_kort_jaren"] else -2.0)
         return [_item("erfpacht", "sterk" if p <= -2.0 else ("let_op" if p < 0 else "neutraal"), "Erfpacht",
                       f"afgekocht tot {eind} ({jaren} jaar)" if jaren >= 0 else f"afkoop verlopen in {eind}", bron, p,
@@ -2112,8 +2349,11 @@ def _items_erfpacht(erf: dict, jaar_nu: int, dr: dict) -> list[dict]:
     if st == "eeuwig_canon":
         return [_item("erfpacht", "let_op", "Erfpachtcanon", f"{eur(canon)} per jaar" if canon else "bedrag onbekend", bron, -0.5,
                       kort="erfpachtcanon", vraag="Vraag de erfpachtakte en de datum van de volgende herziening.",
-                      uitleg="De canon zit in je woonlasten en in de leentoets." if canon else None)]
+                      uitleg=_canon_uitleg(erf) if canon else None)]
     oord, label, waarde, p, kort, vraag = _ERFPACHT_ITEM.get(st, _ERFPACHT_ITEM["onbekend"])
+    if st == "erfpacht_onduidelijk" and canon:
+        return [_item("erfpacht", oord, "Erfpachtcanon", f"{eur(canon)} per jaar, rest onbekend", bron, p, kort=kort,
+                      vraag=vraag, uitleg=_canon_uitleg(erf))]
     return [_item("erfpacht", oord, label, waarde, bron, p, kort=kort, vraag=vraag)]
 
 
@@ -2228,6 +2468,49 @@ def _items_geluid(verrijking, dr: dict) -> list[dict]:
     return [_item("geluid", oord, "Geluid aan de gevel", waarde, "RIVM 2022/2023", -0.5 * min(stap, 3),
                   kort=f"geluid {nl(lden, 0)} dB", uitleg="Rekenwaarde op het adrespunt. De achtergevel kan stiller zijn.",
                   vraag="Vraag aan welke kant de slaapkamer ligt en hoe de ramen zijn." if stap else None)]
+
+
+def _items_dichtbij(verrijking, dr: dict) -> list[dict]:
+    """Een onderwijsgebouw heel dichtbij: een minpunt (wens eigenaar, 11 dec 2026; geen pluspunt voor scholen).
+
+    Bron: de BAG (verblijfsobjecten met gebruiksdoel onderwijsfunctie, funda_verrijking bron school), hemelsbreed
+    van funda's punt van de woning tot het BAG-punt (adrespunt) van het onderwijsgebouw. Waarom 75 m: dat is de
+    overkant van de straat of hetzelfde bouwblok (een straat met stoepen is 15 tot 25 m breed, een bouwblok 50 tot
+    80 m diep), waar je het schoolplein hoort en het halen en brengen voor de deur staat. Een adrespunt kan 10 tot
+    30 m van de gevel liggen; 75 m vangt dus ook een groot schoolgebouw met de ingang om de hoek. Tot 150 m
+    (een blok verder) alleen ter informatie, verder weg niets. Een onderwijsgebouw in hetzelfde pand (het
+    gebruiksdoel van het pand in de BAG) is "let op", behalve als de woning zelf (haar verblijfsobject) een
+    onderwijsfunctie heeft: dan is niet te zien of een ander deel van het pand er een heeft, en telt alleen de
+    afstand. Onbekend of uit: geen item en geen minpunt."""
+    st, sc, _ = _bron(verrijking, "school")
+    if st == "uit":
+        return []
+    bag_st, bag, _ = _bron(verrijking, "bag")
+
+    def doelen_van(veld: str) -> list[str]:
+        doel = (bag or {}).get(veld) if bag_st == "ok" and isinstance(bag, dict) else None
+        delen = doel.split(",") if isinstance(doel, str) else doel if isinstance(doel, list) else []
+        return [x.strip() for x in delen if isinstance(x, str)]
+    doelen, eigen = doelen_van("gebruiksdoel_pand"), doelen_van("gebruiksdoel")
+    bron, kort_bron = "BAG, gebruiksdoel onderwijs", "school"
+    uitleg = ("Hemelsbreed, van het punt van de woning op funda tot het adrespunt van het onderwijsgebouw in de BAG. "
+              "De BAG zegt niet welke soort onderwijs: ook een hogeschool of een opleiding telt.")
+    vraag = "Vraag welke school het is, waar het schoolplein en de ingang liggen en hoe druk het halen en brengen is."
+    if "onderwijsfunctie" in doelen and "onderwijsfunctie" not in eigen:
+        return [_item(DICHTBIJ, "let_op", "School dichtbij", "onderwijs in hetzelfde pand", bron, dr["school_punten"],
+                      kort=f"{kort_bron} in het pand", vraag=vraag,
+                      uitleg="Volgens de BAG heeft een deel van dit pand een onderwijsfunctie.")]
+    m = (sc or {}).get("afstand_m") if st == "ok" else None
+    if not _is_getal(m) or m < 0:
+        return []
+    m = int(round(m))
+    if m <= dr["school_let_op_m"]:
+        return [_item(DICHTBIJ, "let_op", "School dichtbij", f"onderwijsgebouw op {m} m", bron, dr["school_punten"],
+                      kort=f"{kort_bron} op {m} m", vraag=vraag, uitleg=uitleg)]
+    if m <= dr["school_info_m"]:
+        return [_item(DICHTBIJ, "neutraal", "School in de buurt", f"onderwijsgebouw op {m} m", bron,
+                      kort=f"{kort_bron} op {m} m", uitleg=uitleg)]
+    return []
 
 
 def _items_buurt(twijfel_z: list[str], verrijking, dr: dict) -> list[dict]:
@@ -2376,7 +2659,7 @@ def beoordeel(d: dict, details: dict | None, routes: list | None, twijfel: list 
 
     # Wat de financiering nodig heeft: label, erfpacht, VvE-bijdrage, energiekosten en de WOZ.
     label, label_bron = energielabel(w, ch, tekst)
-    erf = erfpacht(ch, tekst)
+    erf = erfpacht(ch, tekst, vandaag)
     vve, vve_bron = vve_maand(ch, tekst)
     stook = stookkosten_in_vve(ch, tekst)
     # Bouwjaar: BAG gaat voor, anders funda. Zonder label bepaalt het ook het rekenlabel van de energiekosten.
@@ -2413,6 +2696,7 @@ def beoordeel(d: dict, details: dict | None, routes: list | None, twijfel: list 
         *_items_fundering(verrijking, bj, bj_bag, n_vbo is not None and n_vbo <= dr["vve_klein_max_woningen"],
                           "funderingsherstel" in sig_ids, dr),
         *_items_geluid(verrijking, dr),
+        *_items_dichtbij(verrijking, dr),
         *_items_buurt(twijfel_z, verrijking, dr),
         *omgeving_items(verrijking, dr, monument_funda=bool(w.get("is_monument"))),
         # Alleen als er nu wel een prijs is; nooit rekenen met prijs 0.
@@ -2467,7 +2751,8 @@ def _samenvatten(cfg: dict, items: list[dict], gate: dict, twijfel: list[str], f
                                  if i["onderdeel"] != BINNENKLIMAAT and i.get("vraag")] + VRAGEN_ALTIJD))
     namen = ["bag", "fundering", "geluid", "buurt"]
     if isinstance(verrijking, dict):
-        namen += [k for k in verrijking if k in ("tevredenheid", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed")]
+        namen += [k for k in verrijking if k in ("tevredenheid", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed",
+                                                 "school")]
     poort_ = gate["poort"]
     return {
         "poort": poort_,
@@ -2548,7 +2833,10 @@ def log_kenmerk_labels(details_lijst) -> dict[str, int]:
 # Kenmerken waarvan de log ook de waarden telt. Alleen deze lijst: het zijn keuzelijsten van funda. Andere
 # kenmerken (bijdragen, prijzen, lasten, kadaster) kunnen een bedrag of adresachtige tekst bevatten.
 LOG_WAARDEN_KENMERKEN = ("Soort dak", "Isolatie", "Verwarming", "Ligging", "Aantal woonlagen", "Gelegen op",
-                         "Voorzieningen", "Balkon/dakterras")
+                         "Voorzieningen", "Balkon/dakterras",
+                         # Telt of nieuwbouw via de koop-sitemaps binnenkomt (meting 11 dec 2026: de
+                         # nieuwbouw-sitemap zelf noemt alleen projecten). Funda's labelnaam is niet gemeten.
+                         "Soort bouw", "Bouwvorm")
 LOG_WAARDEN_MAX = 12        # per kenmerk hooguit zoveel waarden in de log
 LOG_WAARDE_MIN_AANTAL = 5   # een waarde bij een paar woningen kan vrije tekst zijn (een straatnaam, enkele
 #                             woningen in hetzelfde complex): alleen meetellen

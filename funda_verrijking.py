@@ -1,6 +1,6 @@
 """Verrijking per woning uit open bronnen (CLAUDE.md, "Verrijking").
 
-Negen bronnen, elk fail-soft: een kapotte bron geeft "onbekend" en de run gaat door.
+Tien bronnen, elk fail-soft: een kapotte bron geeft "onbekend" en de run gaat door.
 
 - bag:       PDOK BAG OGC API v2. Bouwjaar en aantal verblijfsobjecten van het pand
              (benadering van de VvE-grootte), gebruiksdoel van het verblijfsobject.
@@ -19,8 +19,11 @@ Negen bronnen, elk fail-soft: een kapotte bron geeft "onbekend" en de run gaat d
 - lucht:     RIVM, jaargemiddelde NO2 en PM2,5 (2024) en het percentage groen binnen 500 m (2022).
 - klimaat:   Klimaateffectatlas: wateroverlast rond het pand, overstromingskans, grondwateroverlast.
 - erfgoed:   RCE via PDOK: beschermd stads- of dorpsgezicht op het punt, rijksmonumenten binnen 25 m.
+- school:    BAG via PDOK: het dichtstbijzijnde onderwijsgebouw (verblijfsobject met gebruiksdoel
+             onderwijsfunctie) binnen SCHOOL_STRAAL_M, hemelsbreed van funda's punt tot het BAG-punt (11 dec 2026).
 
-De laatste vijf zijn van 18 nov 2026 en tellen in het model nog niet mee in de score (0 punten).
+Kerncijfers tot en met erfgoed zijn van 18 nov 2026 en tellen in het model nog niet mee in de score (0
+punten). De school telt wel mee: funda_beoordeling, onderdeel dichtbij.
 
 Laag- en veldnamen zijn gemeten op 7 en 18 nov 2026 (ingekorte antwoorden in
 testdata/verrijking/). Gemeten op openbare plekken (het Plein en het stadhuis in Den
@@ -219,7 +222,30 @@ RCE_GEZICHT = "nlps-stadsendorpsgezichten"
 RCE_MONUMENT = "nlps-rijksmonumenten"
 MONUMENT_STRAAL_M = 25
 
-BRONNEN = ("bag", "fundering", "geluid", "buurt", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed")
+# Onderwijsgebouwen rond het punt (wens eigenaar, 11 dec 2026: een school heel dichtbij is een minpunt).
+# Eén verzoek op de BAG-collectie verblijfsobject met een bbox en een filter op het gebruiksdoel. Het filter
+# is een exacte vergelijking op de tekst; een verblijfsobject met meer doelen heeft ze met komma's in één
+# tekst ("bijeenkomstfunctie,onderwijsfunctie"), daarom met jokertekens (gemeten: met * erbij komen die
+# mee, zonder niet). Gemeten op 11 dec 2026 op vijf openbare plekken in Den Haag (meting.json): 0,6 tot
+# 1,3 s, nul tot drie treffers binnen 200 m. De BAG zegt niet welke soort onderwijs: ook een hogeschool of
+# een opleidingscentrum heeft deze functie. Alleen verblijfsobjecten in gebruik of in verbouwing tellen;
+# ingetrokken, gevormd (nog niet gebouwd) en niet gerealiseerd niet. Afstand hemelsbreed van funda's punt van
+# de woning tot het BAG-punt (adrespunt) van het onderwijsgebouw. Een school in hetzelfde pand blijkt uit het
+# gebruiksdoel van het pand (bron bag, geen extra verzoek); dat doet funda_beoordeling.
+# Niet pagineren: het budget rekent één verzoek per woning. De limiet is het maximum van PDOK (1000, ook in
+# bag_ophalen); komen er evenveel treffers terug, dan kan de dichtstbijzijnde op een volgende pagina staan
+# (de volgorde is niet op afstand) en is de bron onbekend in plaats van een mogelijk verkeerde afstand.
+# Een verblijfsobject met ook een woonfunctie vlak bij het punt (SCHOOL_EIGEN_M) kan de woning zelf zijn (een
+# praktijkruimte aan huis): dat telt niet. funda's punt en het BAG-adrespunt liggen tot zo'n 30 m uit elkaar.
+SCHOOL_DOEL = "onderwijsfunctie"
+SCHOOL_STRAAL_M = 200               # ruim boven de informatiegrens van het model (150 m)
+SCHOOL_LIMIET = 1000
+SCHOOL_EIGEN_M = 30
+SCHOOL_STATUS = ("Verblijfsobject in gebruik", "Verblijfsobject in gebruik (niet ingemeten)",
+                 "Verbouwing verblijfsobject")
+
+BRONNEN = ("bag", "fundering", "geluid", "buurt", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed",
+           "school")
 
 # ---------------------------------------------------------------- cachesecties en allowlist
 
@@ -250,6 +276,7 @@ SECTIES = {
     "lucht": (365, 1, tuple(k for k, _ in RIVM_LUCHT_LAGEN)),                                # punt; lucht (en groen)
     "klimaat": (365, 1, ("wateroverlast", "waterdiepte", "overstromingskans", "grondwater")),   # punt; klimaat (deelt)
     "erfgoed": (180, 2, ("gezicht", "gezicht_sinds", "monumenten_dichtbij")),                # punt; erfgoed
+    "school": (180, 1, ("afstand_m", "aantal", "straal_m")),                                # punt; school
 }
 CACHE_SECTIES = tuple(SECTIES)
 VELDEN = {s: velden for s, (_, _, velden) in SECTIES.items() if velden is not None}
@@ -270,6 +297,7 @@ UITVOER_VELDEN = {
     "lucht": VELDEN["lucht"],
     "klimaat": VELDEN["klimaat"],
     "erfgoed": VELDEN["erfgoed"],
+    "school": VELDEN["school"],
 }
 
 # ---------------------------------------------------------------- instellingen
@@ -280,14 +308,14 @@ STANDAARD = {
     "aan": True,
     "bronnen": {"bag": True, "fundering": True, "geluid": True, "buurt": True, "tevredenheid": True,
                 "kerncijfers": True, "veiligheid": True, "lucht": True, "groen": True, "klimaat": True,
-                "erfgoed": True},
-    # Een nieuwe woning kost 8 verzoeken (BAG 2, geluid 1, buurt 1, lucht en groen 1, fundering en
-    # klimaat samen 1, erfgoed 2), een nieuwe buurt 3 erbij (tevredenheid, misdrijven, overlast) en een
-    # nieuwe gemeente 2 (Leefbaarometer, aantal woningen): hooguit 13, plus één robots.txt per host per
-    # dag (vijf hosts). Tot 19 nov 2026 was dat 9 per woning bij een pand van voor de funderingsdrempel
-    # (fundering en klimaat elk een eigen verzoek) en 8 bij een nieuwer pand. Met 90 passen er, na de
-    # vijf robots.txt, tien nieuwe woningen in een bekende buurt in een run (85 / 8) en zes in elk een
-    # nieuwe buurt en gemeente (85 / 13). Het budget gaat per woning (kosten()): wat niet in zijn
+                "erfgoed": True, "school": True},
+    # Een nieuwe woning kost 9 verzoeken (BAG 2, geluid 1, buurt 1, lucht en groen 1, fundering en
+    # klimaat samen 1, erfgoed 2, school 1), een nieuwe buurt 3 erbij (tevredenheid, misdrijven, overlast)
+    # en een nieuwe gemeente 2 (Leefbaarometer, aantal woningen): hooguit 14, plus één robots.txt per host
+    # per dag (vijf hosts). Tot 19 nov 2026 was dat 9 per woning bij een pand van voor de funderingsdrempel
+    # (fundering en klimaat elk een eigen verzoek) en 8 bij een nieuwer pand; de school kwam er op 11 dec
+    # 2026 bij. Met 90 passen er, na de vijf robots.txt, negen nieuwe woningen in een bekende buurt in een
+    # run (85 / 9) en zes in elk een nieuwe buurt en gemeente (85 / 14). Het budget gaat per woning (kosten()): wat niet in zijn
     # geheel past, krijgt "budget" en gaat de volgende run verder (Past en Krap eerst).
     "max_calls_per_run": 90,
     "timeout_s": 10,
@@ -1023,6 +1051,48 @@ def monument_parse(antwoord: dict, lat: float, lon: float) -> int:
     return n
 
 
+def _doelen(v) -> list[str]:
+    """De gebruiksdoelen uit de BAG als lijst: "a,b" en ["a", "b"] geven ["a", "b"]; iets anders = []."""
+    v = _doel(v)
+    delen = v.split(",") if isinstance(v, str) else (v or [])
+    return [d.strip() for d in delen if d.strip()]
+
+
+def school_parse(antwoord: dict, lat: float, lon: float, straal_m: float = SCHOOL_STRAAL_M) -> dict:
+    """Het dichtstbijzijnde onderwijsgebouw binnen straal_m van het punt, en het aantal panden ermee.
+
+    Alleen verblijfsobjecten met onderwijsfunctie (ook naast een ander doel) en een status in
+    SCHOOL_STATUS; niet een met ook een woonfunctie binnen SCHOOL_EIGEN_M (dat kan de woning zelf zijn).
+    Meerdere verblijfsobjecten in één pand tellen als één. Geen treffer = afstand None. Een antwoord zonder
+    lijst features is een fout (geen "geen school" voor een half jaar in de cache), net als een volle pagina
+    (SCHOOL_LIMIET treffers: de dichtstbijzijnde kan ontbreken)."""
+    per_pand: dict[str, float] = {}
+    fs = _features(antwoord, verplicht=True)
+    terug = antwoord.get("numberReturned")
+    if len(fs) >= SCHOOL_LIMIET or (isinstance(terug, int) and not isinstance(terug, bool) and terug >= SCHOOL_LIMIET):
+        raise BronFout("meer onderwijsgebouwen dan de limiet")
+    for i, f in enumerate(fs):
+        if not isinstance(f, dict):
+            continue
+        p = _props(f)
+        if not isinstance(p, dict) or SCHOOL_DOEL not in _doelen(p.get("gebruiksdoel")) or p.get("status") not in SCHOOL_STATUS:
+            continue
+        c = (f.get("geometry") or {}).get("coordinates")
+        try:
+            m = _meters(lat, lon, float(c[1]), float(c[0]))
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        if not math.isfinite(m) or m > straal_m:
+            continue
+        if m <= SCHOOL_EIGEN_M and "woonfunctie" in _doelen(p.get("gebruiksdoel")):
+            continue                                   # misschien de woning zelf, met een lesruimte aan huis
+        panden = [h for h in (p.get("pand.href") or []) if isinstance(h, str)]
+        sleutel = panden[0] if panden else f"vbo-{i}"
+        per_pand[sleutel] = min(m, per_pand.get(sleutel, math.inf))
+    return {"afstand_m": round(min(per_pand.values())) if per_pand else None, "aantal": len(per_pand),
+            "straal_m": straal_m}
+
+
 def _getal(v) -> float | None:
     """Een getal (geen bool, geen NaN of oneindig); tekst of iets anders = None."""
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
@@ -1155,6 +1225,13 @@ def erfgoed_ophalen(sessie: Sessie, lat: float, lon: float) -> dict:
     return uit
 
 
+def school_ophalen(sessie: Sessie, lat: float, lon: float) -> dict:
+    dlat = SCHOOL_STRAAL_M / 111_320
+    url = _ogc_url(f"{BAG_BASIS}/verblijfsobject/items", bbox=_bbox(lat, lon, dlat, dlat / math.cos(math.radians(lat))),
+                   gebruiksdoel=f"*{SCHOOL_DOEL}*", limit=SCHOOL_LIMIET)
+    return school_parse(sessie.haal_json(url), lat, lon)
+
+
 # Bronnen met één WMS GetFeatureInfo op het punt. De naam is ook de cachesectie en de schakelaar.
 WMS_BRONNEN = {
     "fundering": (KEA_WMS, tuple(KEA_LAGEN.values()), kea_parse),
@@ -1167,6 +1244,8 @@ WMS_BRONNEN = {
 def _punt_ophalen(naam: str, sessie: Sessie, lat: float, lon: float) -> dict:
     if naam == "erfgoed":
         return erfgoed_ophalen(sessie, lat, lon)
+    if naam == "school":
+        return school_ophalen(sessie, lat, lon)
     wms, lagen, parse = WMS_BRONNEN[naam]
     return parse(sessie.haal_json(_wms_url(wms, lagen, lat, lon)))
 
@@ -1505,8 +1584,9 @@ def _verrijk_een(w: dict, sessie: Sessie, cache: dict, vcfg: dict, dr: dict) -> 
         else:
             res[naam] = _veiligheid(sessie, cache, vcfg, code, kern["data"])
 
-    # Lucht en groen (RIVM) en erfgoed (RCE via PDOK); klimaat is hierboven met fundering opgehaald
-    for naam in ("lucht", "erfgoed"):
+    # Lucht en groen (RIVM), erfgoed (RCE via PDOK) en school (BAG via PDOK); klimaat is hierboven met
+    # fundering opgehaald
+    for naam in ("lucht", "erfgoed", "school"):
         res[naam] = puntbron(naam)
     if res["lucht"]["status"] == "ok" and not aan.get("groen", True):
         res["lucht"]["data"] = dict(res["lucht"]["data"], groen_pct=None)
@@ -1549,7 +1629,7 @@ def kosten(w: dict, sessie: Sessie, cache: dict, vcfg: dict, dr: dict) -> int:
              and not (n == "fundering" and bouwjaar and bouwjaar >= dr["fundering_bouwjaar_voor"])]
     if nodig:                                          # samen één verzoek
         per_host[kea] += max(SECTIES[n][1] for n in nodig)
-    for naam, host in (("geluid", rivm), ("lucht", rivm), ("erfgoed", pdok)):
+    for naam, host in (("geluid", rivm), ("lucht", rivm), ("erfgoed", pdok), ("school", pdok)):
         if aan.get(naam, True):
             tel(host, naam, pt)
 

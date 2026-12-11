@@ -1,0 +1,76 @@
+{
+ "type": "FeatureCollection",
+ "timeStamp": "2026-12-11T22:33:46Z",
+ "numberReturned": 3,
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items?bbox=4.313577%2C52.075703%2C4.319423%2C52.079297&f=json&gebruiksdoel=%2Aonderwijsfunctie%2A&limit=100"
+  }
+ ],
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "gebruiksdoel": "onderwijsfunctie",
+    "identificatie": "0518010001756505",
+    "oppervlakte": 14850,
+    "pand.href": [
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/9be6802a-5fbe-56ec-845b-007162b5b6ea"
+    ],
+    "status": "Verblijfsobject in gebruik"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.318511018272955,
+     52.07741747264489
+    ]
+   },
+   "id": "a09a82ce-b700-5b78-a8bf-b4e8a2ae7058"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gebruiksdoel": "kantoorfunctie,onderwijsfunctie,overige gebruiksfunctie",
+    "identificatie": "0518010001792259",
+    "oppervlakte": 21714,
+    "pand.href": [
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/5af1f966-d762-5c48-96e0-c3f1a1a35b18",
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/8d7337e6-3fa2-5655-9c34-c26dad6ac1e6"
+    ],
+    "status": "Verblijfsobject gevormd"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.313826770918407,
+     52.07802827383472
+    ]
+   },
+   "id": "4c8768a8-936a-5443-a614-7eb1bfc379af"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gebruiksdoel": "onderwijsfunctie",
+    "identificatie": "0518010000654408",
+    "oppervlakte": 116,
+    "pand.href": [
+     "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items/eb4fc36e-bf23-5211-a6f6-4357f127efb7"
+    ],
+    "status": "Verbouwing verblijfsobject"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.314993465057057,
+     52.07884646143181
+    ]
+   },
+   "id": "d1775733-82ae-543f-984a-19f2213b58c4"
+  }
+ ]
+}

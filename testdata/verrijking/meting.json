@@ -75,5 +75,40 @@
   "fundering_gelijk": 5,
   "klimaat_gelijk": 5,
   "fundering_klimaat": "KEA_WMS GetFeatureInfo op risicoverschilzetting_2050hoog, risicopaalrot_2050hoog, de wateroverlastlaag, de overstromingskans en kans_grondwateroverlast_2050hoog in één verzoek, feature_count 50. Op alle vijf punten las elke parser uit het gecombineerde antwoord hetzelfde als uit het losse. De features staan achter elkaar in de volgorde van de lagen in het verzoek: twee buurtvlakken (fundering), dan nul tot twee pandvlakken (wateroverlast; op een punt een, op een punt twee, op de twee parken en een plein geen), dan het raster zonder id (GRAY_INDEX) en het grondwatervlak. Hooguit zes features in een antwoord. Een punt zonder pand geeft in beide vormen geen wateroverlast; een overstromingskans van 0 (geen klasse) ook in beide. Niet gemeten: een punt zonder kaartwaarde voor de fundering, en feature_count 10 bij vijf lagen."
+ },
+ "meting_2026_12_11": {
+  "_doc": "Vierde meting, 11 dec 2026: afstand tot een school en een supermarkt op adresniveau (wens eigenaar). Robots.txt echt opgehaald met de eerlijke user-agent; de BAG-verzoeken via de Sessie van de verrijking. Meetpunten: vijf openbare plekken in Den Haag (het Plein 52.0796 4.3134, het stadhuis 52.0775 4.3165, Den Haag Centraal 52.0809 4.3247, het Malieveld 52.0850 4.3190, het Zuiderpark 52.0530 4.2900). Nooit een woonadres.",
+  "robots": {
+   "api.pdok.nl": "200: Allow /, Disallow /bzk/locatieserver/* (ongewijzigd)",
+   "onderwijsdata.duo.nl": "200, maar een HTML-doorverwijzing in plaats van een robots.txt",
+   "duo.nl": "200: alleen 'User-agent: *', niets verboden",
+   "overpass-api.de": "niet te lezen: verbinding verbroken door de server (drie pogingen, ook via een tweede client 503)",
+   "overpass.private.coffee": "404 (geen robots.txt, dus toegestaan)",
+   "overpass.osm.ch": "404; alleen Zwitserland (gaf voor Den Haag een leeg antwoord)",
+   "overpass.openstreetmap.fr": "404"
+  },
+  "school_bag": {
+   "url": "BAG_BASIS/verblijfsobject/items?bbox=<200 m rond het punt>&gebruiksdoel=*onderwijsfunctie*&limit=100&f=json",
+   "filter": "gebruiksdoel is een exacte vergelijking op de tekst. Meerdere doelen staan met komma's in één tekst ('bijeenkomstfunctie,onderwijsfunctie'): zonder jokertekens vallen die weg (proef met kantoorfunctie in een bbox rond het Plein: exact 157, met * eromheen 185, waarvan 28 met een tweede doel).",
+   "verzoeken": "6 (robots.txt en vijf punten), alle status 200, 0,6 tot 1,3 s",
+   "uitkomst": {
+    "plein": "2 treffers: 138 m (verbouwing), 177 m (gevormd)",
+    "stadhuis": "3: 138 m (in gebruik), 182 m (verbouwing), 192 m (gevormd)",
+    "centraal": "2: 110 m (bijeenkomstfunctie,onderwijsfunctie, in gebruik), 142 m (in gebruik)",
+    "malieveld": "0",
+    "zuiderpark": "2: 210 m (in gebruik), 218 m (ingetrokken)"
+   },
+   "let_op": "De BAG zegt niet welke soort onderwijs: op deze plekken waarschijnlijk vooral hoger onderwijs en opleidingen. Statussen gevonden: in gebruik, verbouwing, gevormd, ingetrokken.",
+   "licentie": "BAG: open data (CC0), geen sleutel",
+   "fixtures": "bag_onderwijs_stadhuis.json, bag_onderwijs_centraal.json, bag_onderwijs_leeg.json (ingekort tot gebruiksdoel, identificatie, oppervlakte, pand.href, status en het punt)"
+  },
+  "duo": "onderwijsdata.duo.nl (CKAN, CC-BY): adressen_bo, adressen_vo, adressen_so. Velden van 'Alle vestigingen basisonderwijs' (6.086 rijen): straat, huisnummer, postcode, plaats, geen coördinaten. Per school zou een geocoding nodig zijn: niet gebruikt.",
+  "cbs_vierkant": "api.pdok.nl/cbs/vierkantstatistieken100m: wel 'dichtstbijzijnde_basisonderwijs' en 'dichtstbijzijnde_grote_supermarkt' in km, maar als gemiddelde over de weg per vierkant van 100 m (niet per adres) en in hetzelfde antwoord staan herkomst en inkomen. Niet gebruikt.",
+  "supermarkt": {
+   "overpass-api.de": "niet bereikbaar vanaf de meetplek; robots.txt niet te lezen. De gebruiksvoorwaarden (OSM-wiki) noemen de hoofdinstantie voor de OSM-gemeenschap en ontraden gebruik in apps die alleen OSM-gegevens gebruiken. Niet gebruikt.",
+   "overpass.private.coffee": "voorwaarden: elk project, geen limiet, meld groot gebruik vooraf. Van 9 verzoeken gaf 1 echte gegevens (4 supermarkten binnen 500 m van het Plein) en 8 een HTML-foutpagina met status 200 ('No such file or directory /opt/osm/db'). Te onbetrouwbaar om een plus- of minpunt op te bouwen. Niet gebruikt.",
+   "bag_winkelfunctie": "te grof: elke winkel. Niet gebruikt.",
+   "anders": "geen landelijke open dataset met supermarkten als punt gevonden (alleen commerciële lijsten en regionale gebiedskaarten)."
+  }
  }
 }
