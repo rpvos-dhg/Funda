@@ -943,12 +943,46 @@ def test_log_tekst() -> bool:
     ])
 
 
+NIEUWBOUW_FIXTURE = Path(__file__).parent / "testdata" / "sitemap_nieuwbouw" / "sitemap-detail-nieuwbouw_ingekort.xml"
+
+
+def test_nieuwbouw_niet_mee() -> bool:
+    """Nieuwbouw gaat bewust niet mee (meting 11 dec 2026, testdata/sitemap_nieuwbouw/meting.json).
+
+    De nieuwbouw-sitemap noemt alleen projecten (2.088 van 2.088, geen woningtype of
+    bouwnummer), en het detail-endpoint geeft voor een project 204 zonder inhoud. Zo'n
+    URL is dus geen woning: geen kandidaat en geen detail-call, ook niet als funda hem
+    ooit in een koop-sitemap zou zetten. Een detail-call per project telde anders als
+    storing mee voor DICHT_NA (exit 2).
+    """
+    print("nieuwbouw niet mee")
+    soort, items = ontleed_sitemap(NIEUWBOUW_FIXTURE.read_text(encoding="utf-8"))
+    ok = check("fixture: urlset met lastmod per URL", soort == "urlset" and len(items) == 6
+               and all(lm for _u, lm in items))
+    ok &= check("alleen projecten", all("/detail/nieuwbouw/" in u and "/project-" in u for u, _lm in items))
+    ok &= check("project is geen woning", all(woning_uit_url(u) is None for u, _lm in items))
+    ok &= check("geen kandidaten in Den Haag en Voorburg", kandidaten_uit(items, ["den-haag", "voorburg"]) == [])
+    # Projecten tussen de koopwoningen: geen detail-call voor een project.
+    gemengd = KOOP1.replace("</urlset>", "".join(
+        f"<url><loc>{u}</loc><lastmod>{lm}</lastmod></url>\n" for u, lm in items) + "</urlset>")
+    web = StubWeb()
+    web.pagina[KOOP1_URL] = gemengd
+    client = StubClient()
+    z = zoeker(web, client)
+    z.search_listing(price_min=230_000, price_max=310_000, area_min=55)
+    ok &= check("geen detail-call voor een project", not any("nieuwbouw" in c for c in client.calls)
+                and len(client.calls) == 3, str(client.calls))
+    ok &= check("nieuwbouw-sitemap niet opgehaald", not any("nieuwbouw" in u for u in web.calls))
+    return ok
+
+
 def main() -> int:
     resultaten = [
         test_ontleden(), test_kandidaten(), test_doelmarkt(), test_dropin(),
         test_cache(), test_zonder_prijs(), test_budget(), test_fouten(), test_gzip(),
         test_index_cache(), test_straal_in_cache(), test_pool_oordeel(), test_meting(),
         test_detail_dicht(), test_detail_halverwege(), test_steden(), test_leeftijd(), test_log_tekst(),
+        test_nieuwbouw_niet_mee(),
     ]
     print()
     if all(resultaten):
