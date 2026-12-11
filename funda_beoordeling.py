@@ -2705,7 +2705,10 @@ def log_kenmerk_labels(details_lijst) -> dict[str, int]:
 # Kenmerken waarvan de log ook de waarden telt. Alleen deze lijst: het zijn keuzelijsten van funda. Andere
 # kenmerken (bijdragen, prijzen, lasten, kadaster) kunnen een bedrag of adresachtige tekst bevatten.
 LOG_WAARDEN_KENMERKEN = ("Soort dak", "Isolatie", "Verwarming", "Ligging", "Aantal woonlagen", "Gelegen op",
-                         "Voorzieningen", "Balkon/dakterras")
+                         "Voorzieningen", "Balkon/dakterras",
+                         # Telt of nieuwbouw via de koop-sitemaps binnenkomt (meting 11 dec 2026: de
+                         # nieuwbouw-sitemap zelf noemt alleen projecten). Funda's labelnaam is niet gemeten.
+                         "Soort bouw", "Bouwvorm")
 LOG_WAARDEN_MAX = 12        # per kenmerk hooguit zoveel waarden in de log
 LOG_WAARDE_MIN_AANTAL = 5   # een waarde bij een paar woningen kan vrije tekst zijn (een straatnaam, enkele
 #                             woningen in hetzelfde complex): alleen meetellen

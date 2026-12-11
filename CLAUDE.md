@@ -216,6 +216,12 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
     `MAX_SECONDEN` (15 minuten); de job heeft `timeout-minutes: 45`.
   - In de logregel "Meting lastmod" hoort het aantal "ongewijzigde lastmod, toch
     andere prijs of status" 0 te zijn.
+  - **Nieuwbouw gaat bewust niet mee** (meting 11 dec 2026,
+    `testdata/sitemap_nieuwbouw/meting.json`): de nieuwbouw-sitemap noemt alleen
+    projecten, en het detail-endpoint geeft daarvoor 204 zonder inhoud (dat zou
+    bovendien als storing meetellen voor `DICHT_NA`). Of losse bouwnummers als
+    koopwoning in de koop-sitemaps staan, laten de logregels "Kenmerkwaarden
+    Soort bouw/Bouwvorm" zien. Test: `test_funda_sitemap.py::test_nieuwbouw_niet_mee`.
 - **Nafilters: elke route filtert na het ophalen** (`nafilter`, `NAFILTERS`:
   woningtype, niet beschikbaar, prijs/m2/straal, stad, buurt, straat-segment;
   daarna belegging, begane grond en blacklist in `detailcheck`). Niet elke bron
@@ -313,6 +319,19 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
     (`BUURT_LABEL`, `cbs_buurt()`) en de Leefbaarometer noemt de buurt in zijn
     waarde ("goed (2024) in <naam>"). De naam komt uit de CBS-indeling en kan afwijken van funda's
     buurtnaam. Alleen in het versleutelde rapport, nooit in de log.
+- **School heel dichtbij = klein minpunt** (besluit eigenaar, 11 dec 2026):
+  onderwijs tot en met 75 m of in hetzelfde pand = "let op" met -0,5
+  (`school_let_op_m`, `school_punten`, `gewichten.dichtbij`), tot en met 150 m
+  informatief in "Buurt en omgeving", verder weg of onbekend geen item. Bron:
+  BAG, zie 9. Test: `test_school_dichtbij`. **Supermarkt dichtbij** (pluspunt op
+  loopafstand, minpunt om de hoek) is gewenst maar niet gebouwd: geen open bron
+  met supermarktlocaties die aan de regels van 9 voldoet (zie 14).
+- **Erfpacht:** een canon alleen met bedrag en periode bij "erfpacht" of "canon"
+  in dezelfde zin, tot 10.000 per jaar (`CANON_MAX_JAAR`); geen afkoopsom, geen
+  canon uit de VvE-bijdrage, geen canon die later ingaat. Afkoop telt alleen in
+  een zin over erfpacht of canon. "Eigen grond" of "Volle eigendom" in een
+  kenmerk gaat voor op de tekst. Bij twijfel onbekend met een vraag, nooit een
+  verzonnen canon. Test: `test_erfpacht_herkenning`.
 - **Parsers:** een VvE-bijdrage onder 20 euro per maand, of boven 600 zonder
   genoemde periode, is onbekend (`VVE_MIN_MAAND`, `VVE_MAX_MAAND`; dan de
   aanname). Met de periode erbij (omgerekend, nooit geraden) geldt ook een
@@ -397,7 +416,7 @@ en de docstring van `funda_verrijking.py`.
   `test_import_zonder_personal`.
 - **Bronnen** apart aan of uit in `beoordeling.verrijking.bronnen`
   (`bag`, `fundering`, `geluid`, `buurt`, `tevredenheid`, `kerncijfers`,
-  `veiligheid`, `lucht`, `groen`, `klimaat`, `erfgoed`). Een bron die uit staat
+  `veiligheid`, `lucht`, `groen`, `klimaat`, `erfgoed`, `school`). Een bron die uit staat
   of niets gaf, levert geen item.
 - **Budget per woning:** 90 verzoeken per run (`max_calls_per_run` gaat voor).
   `kosten()` telt vooraf wat een woning nog vraagt; wat niet in zijn geheel
@@ -410,6 +429,11 @@ en de docstring van `funda_verrijking.py`.
   vangnet en staat in de log; mist de combinatie bij twee woningen wat los wel
   geeft (`KEA_LOS_NA`), dan vraagt de rest van de run los. Test:
   `test_kea_gecombineerd`.
+- **School:** BAG-verblijfsobjecten met onderwijsfunctie binnen 200 m
+  (`gebruiksdoel=*onderwijsfunctie*`, met sterretjes: gebouwen met meer doelen
+  tellen mee; alleen in gebruik of in verbouwing), één verzoek per woning, 180
+  dagen in de cache. Zegt niet welk soort onderwijs; kinderopvang zit er niet
+  in. Een nieuwe woning kost daardoor 9 verzoeken.
 - **Een onverwacht antwoord** zet alleen die bron op "onbekend". Tests:
   `test_onverwachte_vormen`, `test_leefbaarometer_kapot`.
 - **Laagnamen en jaren met een datum** (`RIVM_LAGEN`, `RIVM_LUCHT_LAGEN`,
@@ -615,3 +639,10 @@ Tegen de echte site, alleen handmatig: de `..._validatie.py`-scripts,
 - De bovengrens in `kosten()` laat soms verzoeken onbenut; een tweede BAG-poging
   en de terugval tellen niet mee en kunnen nog een halve woning geven.
 - `sessionStorage` `funda_rapport_nieuw_<run>` bevat nog leesbare woning-id's.
+- Supermarkt dichtbij (wens eigenaar, 11 dec 2026): geen geschikte open bron
+  (DUO en BAG te grof of zonder coördinaten, Overpass niet bereikbaar of
+  onbetrouwbaar; `testdata/verrijking/meting.json`). Mogelijk: een vast
+  OSM-uittreksel (ODbL) als databestand in de repo, met bronvermelding.
+- Nieuwbouw: de logregels "Kenmerkwaarden Soort bouw/Bouwvorm" bekijken; komen
+  bouwnummers via de koop-sitemaps binnen, dan een item "Nieuwbouw", een
+  "vanaf"-prijs en een andere energielabel-aanname overwegen.
