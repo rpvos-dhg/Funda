@@ -274,6 +274,8 @@ UITSLUIT_BUURTEN = [
     "Rivierenbuurt",  # Noord + Zuid: veel huur/belegging, hoge criminaliteit/overlast, grenst aan Schilderswijk/Laak
     "Laakhaven",  # Laakhaven-West/-Oost: bedrijvigheid/studentenbouw, grenst aan Laakkwartier/Schilderswijk
     "Duindorp",  # afgesproken 23 jul 2026 (PR #8, nooit gemerged): niet top gevonden, o.a. Tholensestraat
+    "Leyenburg",  # keuze eigenaar 11 dec 2026 (stond eerst bij de twijfelbuurten); CBS-spelling
+    "Leijenburg",  # zelfde buurt, spelling die funda ook gebruikt
 ]
 
 # Steden die je niet wil zien (substring match op city-veld, case-insensitive).
@@ -327,7 +329,6 @@ HUIS_SLUGS = {"huis", "woonhuis"}
 TWIJFEL_BUURTEN = [
     "Mariahoeve",
     "Houtwijk",
-    "Leyenburg",
 ]
 
 # Tekst-trefwoorden die op beleggingsobject of verhuurde staat wijzen.
