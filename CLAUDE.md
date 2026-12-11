@@ -196,8 +196,11 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
 **Wat het detail-antwoord niet heeft** (meting 11 dec 2026,
 `testdata/funda_detail/meting.json`): geen voorzieningen of afstanden per
 woning. `Highlights` is een samenvatting door een taalmodel van dezelfde tekst:
-niet gebruiken. Market insights geeft per buurt alleen inwoners, gezinnen en
-vraagprijs per m2, en heeft ook `Disallow: /`.
+niet gebruiken. **Market insights (funda's buurtcijfers) wordt niet meer
+opgehaald** (besluit eigenaar, 11 dec 2026): die host heeft ook `Disallow: /` en
+valt buiten het besluit hierboven. Het model vergelijkt daardoor niet meer met
+de vraagprijs per m2 in de buurt; de gemiddelde WOZ van het CBS staat in "Buurt
+en omgeving". De oude cachesectie `market_insights` gaat bij laden weg.
 
 ## 6. Zoeken, filters en pool
 
@@ -431,8 +434,7 @@ en de docstring van `funda_verrijking.py`.
 
 - **Allowlist van velden.** Herkomst, nationaliteit, inkomen en andere
   bevolkingskenmerken worden nooit gelezen, bewaard of getoond. Van CBS alleen
-  `KERN_PDOK`; van funda's buurtcijfers alleen de vraagprijs per m2 (de hele
-  cachesectie `market_insights` gaat bij laden en opslaan door de allowlist).
+  `KERN_PDOK`. Funda's buurtcijfers worden niet meer opgehaald (5).
   `woningvoorraad` staat alleen in de cache als noemer, nooit in uitvoer of log.
   Politiecijfers onder 100 woningen: geen cijfer.
 - **Eén bron per waarde:** `STANDAARD` van de verrijking, de tabel `SECTIES`,
@@ -471,7 +473,7 @@ en de docstring van `funda_verrijking.py`.
   rentepagina van ASN en de API van DNB (vragen een sleutel), hitte-eiland en
   gevoelstemperatuur (eenheid niet te onderbouwen), de eigen WFS van de RCE.
 - **Cache:** alles in `funda_enrichment_cache.json`, als secties (`SECTIES`,
-  plus `price_history`, `market_insights`, `broker`, `robots`,
+  plus `price_history`, `broker`, `robots`,
   `verrijking_weigering`, `rente`). Adres- en puntsleutels zijn gehasht. **Geen
   nieuw cachepad** (12). Van de makelaar alleen naam en reviews; zijn aanbod
   wordt niet opgehaald.
@@ -670,9 +672,6 @@ Tegen de echte site, alleen handmatig: de `..._validatie.py`-scripts,
   per woning ontbreekt: geen geschikte open bron (DUO en BAG te grof, Overpass
   onbetrouwbaar; `testdata/verrijking/meting.json`) en funda geeft hem niet.
   Mogelijk: een vast OSM-uittreksel (ODbL) als databestand, met bronvermelding.
-- Market insights heeft `Disallow: /` in robots.txt; het besluit van 6 nov 2026
-  noemt alleen de detail-host. Keuze van de eigenaar: meenemen in dat besluit of
-  de vraagprijs per m2 laten vallen.
 - Nieuwbouw: de logregels "Kenmerkwaarden Soort bouw/Bouwvorm" bekijken; komen
   bouwnummers via de koop-sitemaps binnen, dan een item "Nieuwbouw", een
   "vanaf"-prijs en een andere energielabel-aanname overwegen.

@@ -353,6 +353,7 @@ class StubClientTestdata:
         return json.loads(json.dumps(ph))
 
     def get_market_insights(self, city, buurt):
+        self.markt_vragen = getattr(self, "markt_vragen", 0) + 1   # hoort 0 te blijven (11 dec 2026)
         m = self.markt.get(f"{city}|{buurt}".lower())
         if not m:
             raise LookupError("geen buurtcijfer")
@@ -423,7 +424,9 @@ def test_rapport_testdata() -> bool:
         ws = woningen()
         log = io.StringIO()
         with contextlib.redirect_stdout(log):
-            fr.genereer_rapport(StubClientTestdata(td), ws, set(nieuw_ids), vandaag=datetime(2026, 11, 6).date(), **kw)
+            client = StubClientTestdata(td)
+            fr.genereer_rapport(client, ws, set(nieuw_ids), vandaag=datetime(2026, 11, 6).date(), **kw)
+            assert getattr(client, "markt_vragen", 0) == 0, "funda's buurtcijfers horen niet meer opgevraagd te worden"
         return ws, log.getvalue()
 
     ok = True
@@ -594,14 +597,14 @@ def test_rapport_rente_cache_ua() -> bool:
                                                                          "families_with_children_pct": 20}}
                 for i in range(3)}}), encoding="utf-8")
             cache = fr.load_enrichment_cache()
-            velden = [set(e["data"]) for e in cache["market_insights"].values()]
-            ok &= check("alle buurten in de cache door de allowlist bij laden",
-                        velden == [{"avg_asking_price_per_m2"}] * 3, str(velden))
-            cache["market_insights"]["teststad|nieuw"] = {"fetched": "2026-11-07",
-                                                          "data": {"avg_asking_price_per_m2": 1, "inhabitants": 9}}
+            # Funda's buurtcijfers worden niet meer gebruikt (besluit eigenaar, 11 dec 2026): de hele
+            # sectie gaat bij laden weg, ook de oude buurten met inwonertal en gezinnen.
+            ok &= check("buurtcijfers van funda weg uit de cache bij laden", "market_insights" not in cache, str(list(cache)))
+            cache["market_insights"] = {"teststad|nieuw": {"fetched": "2026-11-07",
+                                                           "data": {"avg_asking_price_per_m2": 1, "inhabitants": 9}}}
             fr.save_enrichment_cache(cache)
             opgeslagen = json.loads(fr.ENRICHMENT_CACHE.read_text(encoding="utf-8"))
-            ok &= check("en bij opslaan", "inhabitants" not in json.dumps(opgeslagen))
+            ok &= check("en bij opslaan", "market_insights" not in opgeslagen and "inhabitants" not in json.dumps(opgeslagen))
             # Het aanbod van een makelaar (vroeger get_broker_listings) hield adressen van
             # andere woningen; een oude cache verliest dat bij laden, naam en reviews blijven.
             fr.ENRICHMENT_CACHE.write_text(json.dumps({"broker": {"900001": {"fetched": "2026-10-01", "data": {
@@ -886,8 +889,9 @@ def test_verrijking_ruwe_velden() -> bool:
     finally:
         fr.time.sleep = oud_slaap
     ok &= check("price_history: alleen de ruwe changes", enr["price_history"] == {"changes": wijzigingen}, str(enr["price_history"]))
-    ok &= check("market: alleen avg_asking_price_per_m2, als getal", enr["market"] == {"avg_asking_price_per_m2": 4800},
-                str(enr["market"]))
+    # Funda's buurtcijfers worden niet meer opgehaald (besluit eigenaar, 11 dec 2026): altijd leeg.
+    ok &= check("market: niet meer opgehaald, leeg", enr["market"] == {"avg_asking_price_per_m2": None}
+                and "market_insights" not in cache, str(enr["market"]))
     ok &= check("broker: naam, gemiddelde en aantal reviews",
                 enr["broker"] == {"name": "Testmakelaar", "review_average": 8.6, "review_count": 12}, str(enr["broker"]))
     ok &= check("cache price_history onder exact de oude sleutel", list(cache.get("price_history", {})) == ["7990101"],
