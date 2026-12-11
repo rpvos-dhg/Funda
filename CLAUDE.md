@@ -193,6 +193,12 @@ daar verrijkt elke route via de detail-host. `local-listings` en
 `listing-detail-summary` (beide `.funda.io`, ook `Disallow: /`) worden niet
 aangeroepen; het besluit geldt alleen voor de detail-host.
 
+**Wat het detail-antwoord niet heeft** (meting 11 dec 2026,
+`testdata/funda_detail/meting.json`): geen voorzieningen of afstanden per
+woning. `Highlights` is een samenvatting door een taalmodel van dezelfde tekst:
+niet gebruiken. Market insights geeft per buurt alleen inwoners, gezinnen en
+vraagprijs per m2, en heeft ook `Disallow: /`.
+
 ## 6. Zoeken, filters en pool
 
 - **Zoekmethode:** `FUNDA_ZOEK_METHODE` of `zoek_methode`: `auto` (standaard:
@@ -324,9 +330,17 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
   onderwijs tot en met 75 m of in hetzelfde pand = "let op" met -0,5
   (`school_let_op_m`, `school_punten`, `gewichten.dichtbij`), tot en met 150 m
   informatief in "Buurt en omgeving", verder weg of onbekend geen item. Bron:
-  BAG, zie 9. Test: `test_school_dichtbij`. **Supermarkt dichtbij** (pluspunt op
-  loopafstand, minpunt om de hoek) is gewenst maar niet gebouwd: geen open bron
-  met supermarktlocaties die aan de regels van 9 voldoet (zie 14).
+  BAG, zie 9. Test: `test_school_dichtbij`.
+- **Supermarkt dichtbij** (besluit eigenaar, 11 dec 2026; onderdeel `supermarkt`):
+  in hetzelfde pand, om de hoek, naast of tot en met 50 m = "let op" met -0,5 en
+  de vraag naar laad- en lostijden en de laadplek; op loopafstand (51 tot 500 m,
+  hooguit 6 minuten lopen, "op loopafstand") = +0,25; alleen het CBS-gemiddelde
+  van de buurt = informatief, 0 punten (zegt niets over deze woning); onbekend =
+  geen item. Hooguit één item. Bron: alleen de advertentietekst
+  (`supermarkt_tekst`); funda geeft geen afstand (5). Smal: geen ontkenning,
+  buren, vorige woning of plannen, geen "winkels" zonder boodschappen, geen
+  minpunt op "boodschappen" of een vage zin. Drempels `supermarkt_*`. Test:
+  `test_supermarkt`.
 - **Erfpacht:** een canon alleen met bedrag en periode bij "erfpacht" of "canon"
   in dezelfde zin, tot 10.000 per jaar (`CANON_MAX_JAAR`); geen afkoopsom, geen
   canon als "inclusief"/"inbegrepen" direct bij canon staat (VvE-bijdrage; "niet
@@ -646,10 +660,13 @@ Tegen de echte site, alleen handmatig: de `..._validatie.py`-scripts,
 - De bovengrens in `kosten()` laat soms verzoeken onbenut; een tweede BAG-poging
   en de terugval tellen niet mee en kunnen nog een halve woning geven.
 - `sessionStorage` `funda_rapport_nieuw_<run>` bevat nog leesbare woning-id's.
-- Supermarkt dichtbij (wens eigenaar, 11 dec 2026): geen geschikte open bron
-  (DUO en BAG te grof of zonder coördinaten, Overpass niet bereikbaar of
-  onbetrouwbaar; `testdata/verrijking/meting.json`). Mogelijk: een vast
-  OSM-uittreksel (ODbL) als databestand in de repo, met bronvermelding.
+- Supermarkt dichtbij: gebouwd op de advertentietekst (7). Een gemeten afstand
+  per woning ontbreekt: geen geschikte open bron (DUO en BAG te grof, Overpass
+  onbetrouwbaar; `testdata/verrijking/meting.json`) en funda geeft hem niet.
+  Mogelijk: een vast OSM-uittreksel (ODbL) als databestand, met bronvermelding.
+- Market insights heeft `Disallow: /` in robots.txt; het besluit van 6 nov 2026
+  noemt alleen de detail-host. Keuze van de eigenaar: meenemen in dat besluit of
+  de vraagprijs per m2 laten vallen.
 - Nieuwbouw: de logregels "Kenmerkwaarden Soort bouw/Bouwvorm" bekijken; komen
   bouwnummers via de koop-sitemaps binnen, dan een item "Nieuwbouw", een
   "vanaf"-prijs en een andere energielabel-aanname overwegen.

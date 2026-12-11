@@ -377,8 +377,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -740,8 +740,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -1094,8 +1094,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -1437,8 +1437,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -1819,8 +1819,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -1842,7 +1842,7 @@
     "twijfel": [
      "Twijfelbuurt Leyenburg (jouw lijst)."
     ],
-    "score": 4.5,
+    "score": 4.7,
     "onderdelen": {
      "woonlasten": {
       "punten": -0.14,
@@ -1868,12 +1868,16 @@
       "punten": -0.5,
       "kort": "geluid 56 dB"
      },
+     "supermarkt": {
+      "punten": 0.25,
+      "kort": "winkelcentrum op loopafstand"
+     },
      "markt": {
       "punten": 0.5,
       "kort": "m²-prijs 15% onder buurt"
      }
     },
-    "uitleg_regel": "4,5 · afkoop tot 2032 −2,0 · 82 m² +0,6 · balkon 6 m² oost +0,5 · overig +0,4",
+    "uitleg_regel": "4,7 · afkoop tot 2032 −2,0 · 82 m² +0,6 · balkon 6 m² oost +0,5 · overig +0,6",
     "let_op": [
      {
       "onderdeel": "erfpacht",
@@ -1972,6 +1976,18 @@
       "kort": "m²-prijs 15% onder buurt",
       "vraag": null,
       "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+     },
+     {
+      "onderdeel": "supermarkt",
+      "groep": "plus",
+      "oordeel": "goed",
+      "label": "Winkels in de buurt",
+      "waarde": "winkelcentrum op loopafstand",
+      "bron": "advertentie",
+      "punten": 0.25,
+      "kort": "winkelcentrum op loopafstand",
+      "vraag": null,
+      "uitleg": "Uit de advertentietekst, geen meting."
      },
      {
       "onderdeel": "woonlaag_lift",
@@ -2194,8 +2210,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -2532,8 +2548,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -2896,8 +2912,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -3264,8 +3280,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -3639,8 +3655,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -4025,8 +4041,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -4381,8 +4397,8 @@
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
+     "scenarios": [],
      "scenario_tekst": null
     },
     "verrijking": {
@@ -4693,13 +4709,13 @@
      "koopsom": null,
      "hypotheek": null,
      "over": null,
+     "scenario_tekst": null,
      "rente": 0.0411,
      "rente_datum": "2026-07-06",
      "rente_bron": "standaard",
      "rentevast_jaren": 30,
-     "scenarios": [],
      "planning": null,
-     "scenario_tekst": null
+     "scenarios": []
     },
     "verrijking": {
      "bag": "ok",

@@ -50,7 +50,7 @@ POORT_RANG, sorteer_sleutel(rij), sorteer(rijen) -> rijen
 log_kenmerk_labels(details_lijst) -> dict[str, int]
 prijswijzigingen(d) -> list                    de ruwe prijshistorie uit d["_enrichment"]
 Parsers (kenmerken eerst, tekst als terugval): energielabel, vve_maand, stookkosten_in_vve,
-erfpacht, buitenruimte, woonlaag, vve_status, lees_advertentie, prijshistorie.
+erfpacht, buitenruimte, woonlaag, vve_status, lees_advertentie, supermarkt_tekst, prijshistorie.
 
 Wat beoordeel() leest
 =====================
@@ -69,7 +69,8 @@ funda_zoek (bijv. "Twijfelbuurt Houtwijk (jouw lijst)."). verrijking: per bron
 {"status": "ok"|"onbekend"|"budget"|"uit"|"niet_nodig", "data": {...}, "reden": str}
 of direct de data (kaal, zonder status). Bronnen: bag, fundering, geluid, buurt, school
 (_items_dichtbij()) en, zonder scoregewicht, kerncijfers, veiligheid, lucht, klimaat en erfgoed
-(omgeving_items()). rente: dict uit funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud",
+(omgeving_items()). De supermarkt (_items_supermarkt()) komt uit de advertentietekst; van kerncijfers
+alleen het buurtgemiddelde, als informatie zonder punten. rente: dict uit funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud",
 "melding"}. Zonder rente: financien.rente.pct uit de config, anders STANDAARD_RENTE (4,11%, 6 juli 2026).
 
 Uitvoer (het datacontract)
@@ -244,14 +245,14 @@ STANDAARD: dict = {
         "woonlasten": 1, "buitenruimte": 1, "oppervlak": 1, "woonlaag_lift": 1, "reisafstand": 1,
         "energielabel": 1, "erfpacht": 1, "vve": 1, "fundering": 1, "geluid": 1, "buurt": 1,
         "staat": 1, "clausules": 1, "markt": 1, "parkeren": 0, "schuin_dak": 1,
-        "dichtbij": 1,
+        "dichtbij": 1, "supermarkt": 1,
         "_bereik": {
             "woonlasten": [-1.5, 1.5], "buitenruimte": [-1.5, 1.5], "oppervlak": [-1.0, 1.0],
             "woonlaag_lift": [-1.5, 0.0], "reisafstand": [-1.0, 1.0], "energielabel": [-1.0, 0.0],
             "erfpacht": [-2.0, 0.0], "vve": [-1.5, 0.5], "fundering": [-2.0, 0.5], "geluid": [-1.5, 0.0],
             "buurt": [-1.0, 0.5], "staat": [-1.5, 0.0], "clausules": [-1.0, 0.0], "markt": [-0.5, 0.5],
             "parkeren": [0.0, 0.5], "schuin_dak": [-1.0, 0.0],
-            "dichtbij": [-1.0, 0.0],
+            "dichtbij": [-1.0, 0.0], "supermarkt": [-1.0, 0.5],
         },
     },
     "drempels": {
@@ -283,6 +284,10 @@ STANDAARD: dict = {
         "schuin_dak_punten": -0.5,              # woonruimte onder een schuin dak (zeker); 0 = alleen melden
         # Onderwijsgebouw dichtbij (wens eigenaar, 11 dec 2026), hemelsbreed. Zie _items_dichtbij.
         "school_let_op_m": 75, "school_info_m": 150, "school_punten": -0.5,
+        # Supermarkt (wens eigenaar, 11 dec 2026): om de hoek of in het pand een minpunt (laden en lossen), op
+        # loopafstand een klein pluspunt. Alleen uit de advertentietekst; zie supermarkt_tekst en _items_supermarkt.
+        "supermarkt_let_op_m": 50, "supermarkt_loop_m": 500, "supermarkt_loop_min": 6,
+        "supermarkt_punten": -0.5, "supermarkt_loop_punten": 0.25,
         # Open bronnen van 18 nov 2026: alleen voor "let op" zonder punten (gewichten volgen later).
         "no2_eu_2030": 20, "no2_who": 10, "no2_eu_grens": 40,
         "pm25_eu_2030": 10, "pm25_who": 5, "pm25_eu_grens": 25,
@@ -1713,6 +1718,130 @@ def lees_advertentie(tekst: str, alleen_feiten: bool = False) -> list[tuple]:
     return uit
 
 
+# Supermarkt in de advertentietekst (wens eigenaar, 11 dec 2026). Funda's detail-antwoord heeft geen veld met
+# voorzieningen of afstanden (meting 11 dec 2026, testdata/funda_detail/meting.json); de tekst is de enige bron
+# over deze woning. Bewust smal: bij twijfel geen item, en nooit een minpunt op een vage zin.
+# Het doel: een supermarkt of een winkelcentrum. "de super" alleen met een plaatswoord erachter ("de super om
+# de hoek"), want "een super lichte woning" gaat niet over winkels.
+_SUPER_N = r"(?:supermarkt(?:en)?|winkelcentrum|super(?=\s*(?:[.,;!?]|$|\s(?:om|op|naast|ernaast|ligt|zit|is|bevindt)\b)))"
+_SUPER = r"(?:(?<![\w-])(?:supermarkt(?:en)?|winkelcentrum)|\b(?:de|een)\s+" + _SUPER_N + r")"
+# Alleen voor "op loopafstand": ook de winkels voor de (dagelijkse) boodschappen. Nooit voor een minpunt.
+_SUPER_LOOP = r"(?:" + _SUPER + r"|\b(?:dagelijkse\s+)?boodschappen\b)"
+# Woorden tussen het doel en "om de hoek": werkwoorden, lidwoorden, bijwoorden. Geen "en", "maar" of een
+# komma: dan gaat "om de hoek" over iets anders ("de supermarkt op loopafstand en de tram om de hoek").
+_SUPER_VUL = (r"(?:(?:ligt|liggen|zit|zitten|is|zijn|bevindt|bevinden|zich|vind|vindt|je|u|letterlijk|direct|pal"
+              r"|vrijwel|bijna|zo|gewoon|ook|hier|daar|een|de|het|grote|kleine|ruime|nieuwe|gebouw|complex|pand"
+              r"|woning|appartement|straat)\s+)")
+_SUPER_HOEK_WOORD = (r"(?:om\s+de\s+hoek|op\s+de\s+hoek|naast\s+de\s+deur|ernaast|aan\s+de\s+overkant(?:\s+van\s+de\s+straat)?"
+                     r"(?!\s+van)|tegenover\s+(?:de\s+woning|het\s+(?:gebouw|complex|pand|appartement)|de\s+(?:voor)?deur))")
+# Boven of naast: alleen als de zin over de woning of het gebouw gaat ("gelegen boven een supermarkt",
+# "het appartement ligt naast een supermarkt"); "de bakker naast de supermarkt" telt niet.
+_SUPER_WIJ = (r"(?:^\s*|\b(?:gelegen|ligt|liggen|wonen|woont|woning|appartement|bovenwoning|gebouw|complex|pand|staat"
+              r"|bevindt\s+zich)\s+(?:[\w-]+\s+){0,2}?)")
+_SUPER_PAND = [re.compile(p) for p in (
+    _SUPER_WIJ + r"(?:pal\s+|direct\s+)?(?:boven|bovenop)\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N,
+    _SUPER_N + r"\s+(?:(?:zit|zitten|bevindt|zich|is|gevestigd|ligt)\s+){0,3}(?:onder\s+(?:de\s+woning|het\s+(?:appartement"
+    r"|gebouw|complex|pand))|onderin\s+het\s+(?:gebouw|complex|pand)|in\s+de\s+plint|op\s+de\s+begane\s+grond)\b",
+    r"\b(?:onder(?:in)?\s+(?:de\s+woning|het\s+(?:appartement|gebouw|complex|pand))|in\s+de\s+plint(?:\s+van\s+het\s+"
+    r"(?:gebouw|complex|pand))?|op\s+de\s+begane\s+grond(?:\s+van\s+het\s+(?:gebouw|complex|pand))?)\s+"
+    r"(?:(?:zit|zitten|bevindt|zich|is|zijn|ligt|gevestigd)\s+){1,3}" + _SUPER,
+    r"\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b[^.;]{0,40}?" + _SUPER,
+    _SUPER + r"[^.;]{0,30}?\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b",
+)]
+_SUPER_HOEK = [re.compile(p) for p in (
+    _SUPER + r"\s+" + _SUPER_VUL + r"{0,4}" + _SUPER_HOEK_WOORD,
+    r"\b" + _SUPER_HOEK_WOORD + r"\s+" + _SUPER_VUL + r"{0,4}?" + _SUPER,
+    _SUPER_WIJ + r"(?:pal\s+|direct\s+|vlak\s+)?naast\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N,
+)]
+_SUPER_ONGEVEER = r"(?:(?:ca\.?|circa|ongeveer|slechts|maar|nog\s+geen|minder\s+dan|zo'?n|een)\s+)?"
+_SUPER_METER = re.compile(r"\b(?:op|binnen)\s+" + _SUPER_ONGEVEER + r"(\d+(?:[.,]\d+)?)\s*(m|meter|km|kilometer)\b")
+_TELWOORD = {"een": 1, "één": 1, "twee": 2, "drie": 3, "vier": 4, "vijf": 5, "zes": 6, "zeven": 7, "acht": 8, "negen": 9,
+             "tien": 10}
+_SUPER_MINUTEN = re.compile(r"\b(?:op|binnen)\s+" + _SUPER_ONGEVEER + r"(\d+|één|een|twee|drie|vier|vijf|zes|zeven|acht"
+                            r"|negen|tien|enkele|een\s+paar|paar)\s+(?:minuutjes?|minuten|minuut|min\.?)\s+"
+                            r"(?:lopen|loopafstand|wandelen|te\s+voet)\b")
+# Verder dan lopen: een afstand die hier staat, gaat voor een "op loopafstand" verderop in de zin.
+_SUPER_VER = re.compile(r"\b(?:fiets|auto|rij)afstand\b|\bminuten\s+(?:fietsen|rijden|met\s+de\s+(?:fiets|auto|tram|bus))\b"
+                        r"|\bmet\s+de\s+(?:auto|fiets|tram|bus)\b")
+_SUPER_LOOPAFSTAND = re.compile(r"\b(?:op|binnen)\s+(?:korte\s+|kleine\s+)?loopafstand\b|\blopend\s+bereikbaar\b"
+                                r"|\bte\s+voet\s+bereikbaar\b|\bop\s+(?:een\s+)?steenworp(?:afstand)?\b")
+# Een zin over iets anders dan deze woning: de buren, een vorige woning, plannen die nog niet vastliggen.
+_SUPER_NIET = re.compile(_NIET_DEZE_WONING.pattern + r"|\b(?:vorige|vroegere|oude)\s+(?:woning|huis|adres|appartement)\b"
+                         r"|\b(?:komt|komen|gepland|plannen|planning|mogelijk|wellicht|misschien|eventueel|zou|zal|toekomst"
+                         r"|wordt\s+gebouwd|in\s+aanbouw|in\s+ontwikkeling)\b")
+_SUPER_ONTKEND_IN = re.compile(r"\b(?:geen|niet|nergens|zonder)\b(?!\s+\d)")
+SUPERMARKT_STANDEN = ("pand", "hoek", "loop")
+
+
+def _super_ontkend(zin: str, a: int, b: int, binnen: bool = True) -> bool:
+    """Is de vondst zin[a:b] ontkend? Ervoor (_SIGNAAL_ONTKEND_VOOR, "niet alleen" telt niet), erachter
+    (_SIGNAAL_ONTKEND_NA) of, met binnen, in de vondst zelf ("niet op loopafstand van de supermarkt")."""
+    voor = re.sub(r"\bniet\s+alleen\b", "", zin[max(0, a - 30):a])
+    return bool(_SIGNAAL_ONTKEND_VOOR.search(voor) or _SIGNAAL_ONTKEND_NA.search(zin[b:b + 80])
+                or (binnen and _SUPER_ONTKEND_IN.search(re.sub(r"\bnog\s+geen\b", "", zin[a:b]))))
+
+
+def _super_wat(stuk: str) -> str:
+    return ("supermarkt" if re.search(r"supermarkt|\bsuper\b", stuk) else "winkelcentrum" if "winkelcentrum" in stuk
+            else "winkels")
+
+
+def supermarkt_tekst(tekst: str, dr: dict | None = None) -> dict | None:
+    """Wat zegt de advertentie over een supermarkt dichtbij? -> {"stand", "wat", "meter", "minuten"} of None.
+
+    stand "pand": in hetzelfde gebouw ("gelegen boven een supermarkt", "supermarkt in de plint", "in hetzelfde
+    complex zit een supermarkt"). "hoek": om de hoek, op de hoek, naast de deur, tegenover het gebouw, naast
+    (gelegen naast een supermarkt), of een afstand tot en met supermarkt_let_op_m. "loop": op loopafstand,
+    lopend bereikbaar, op hooguit supermarkt_loop_min minuten lopen of op hooguit supermarkt_loop_m. Verder weg
+    ("op 2 km", "op 10 minuten lopen", "op 5 minuten fietsen") of alleen "dichtbij": None. wat: supermarkt,
+    winkelcentrum of winkels (alleen bij loop: "de dagelijkse boodschappen op loopafstand").
+    Telt niet: een ontkenning ervoor of erachter, een zin over de buren of een vorige woning, en plannen
+    ("er komt mogelijk een supermarkt"). De sterkste vondst in de hele tekst wint (pand, dan hoek, dan loop):
+    dichterbij is wat de eigenaar wil weten. Alleen de tekst van de advertentie; geen namen van winkels."""
+    dr = dr or STANDAARD["drempels"]
+    beste = None
+
+    def neem(stand, wat, meter=None, minuten=None):
+        nonlocal beste
+        if beste is None or SUPERMARKT_STANDEN.index(stand) < SUPERMARKT_STANDEN.index(beste["stand"]):
+            beste = {"stand": stand, "wat": wat, "meter": meter, "minuten": minuten}
+
+    for zin in _zinnen((tekst or "").lower()):
+        if not re.search(_SUPER_LOOP, zin) or _SUPER_NIET.search(zin):
+            continue
+        for stand, patronen in (("pand", _SUPER_PAND), ("hoek", _SUPER_HOEK)):
+            for p in patronen:
+                for m in p.finditer(zin):
+                    if not _super_ontkend(zin, m.start(), m.end()):
+                        neem(stand, _super_wat(m.group(0)))
+        # Afstanden: elk doel krijgt de dichtstbijzijnde afstand in dezelfde zin (hooguit 80 tekens ertussen).
+        # Zo telt "op loopafstand van het park; de supermarkt op 2 km" niet als loopafstand van de supermarkt.
+        maten = ([("meter", m) for m in _SUPER_METER.finditer(zin)] + [("minuten", m) for m in _SUPER_MINUTEN.finditer(zin)]
+                 + [("loop", m) for m in _SUPER_LOOPAFSTAND.finditer(zin)] + [("ver", m) for m in _SUPER_VER.finditer(zin)])
+        for d in re.finditer(_SUPER_LOOP, zin):
+            afstand = lambda x: max(x[1].start() - d.end(), d.start() - x[1].end(), 0)  # noqa: E731
+            soort, m = min(maten, key=afstand, default=(None, None))
+            if m is None or afstand((soort, m)) > 80 or soort == "ver":
+                continue
+            if _super_ontkend(zin, min(d.start(), m.start()), max(d.end(), m.end())):
+                continue
+            wat = _super_wat(d.group(0))
+            if soort == "meter":
+                meter = round(float(m.group(1).replace(",", ".")) * (1000 if m.group(2).startswith("k") else 1))
+                if meter <= dr["supermarkt_let_op_m"] and wat != "winkels":
+                    neem("hoek", wat, meter=meter)
+                elif meter <= dr["supermarkt_loop_m"]:
+                    neem("loop", wat, meter=meter)
+            elif soort == "minuten":
+                n = m.group(1)
+                n = int(n) if n.isdigit() else _TELWOORD.get(n)
+                if n is None or n <= dr["supermarkt_loop_min"]:
+                    neem("loop", wat, minuten=n)
+            else:
+                neem("loop", wat)
+    return beste
+
+
 def _tijd(change: dict) -> str:
     ts = str(change.get("timestamp") or "")
     if re.match(r"\d{4}-\d{2}-\d{2}", ts):
@@ -1807,7 +1936,10 @@ OMGEVING = "omgeving"
 # Onderdeel "dichtbij": een onderwijsgebouw heel dichtbij (_items_dichtbij). Telt wel mee in de score; alleen
 # het informatieve item (75 tot 150 m, 0 punten) staat in het blok van de omgeving.
 DICHTBIJ = "dichtbij"
-INFO_TONEN = (OMGEVING, DICHTBIJ)
+# Onderdeel "supermarkt": om de hoek een minpunt, op loopafstand een klein pluspunt (_items_supermarkt). Het
+# informatieve item met alleen het CBS-buurtgemiddelde staat in het blok van de omgeving.
+SUPERMARKT = "supermarkt"
+INFO_TONEN = (OMGEVING, DICHTBIJ, SUPERMARKT)
 # Informatieve items over de woning zelf ("Schuin dak: mogelijk", "Eerder zonder prijs"): funda_ui toont ze
 # in het blok Woning, de markdown in een eigen regel.
 INFO_WONING = ("prijsverloop", "schuin_dak")
@@ -1847,7 +1979,9 @@ def _omgeving_kerncijfers(kc: dict) -> list[dict]:
     afst = [(kc.get(f"{lang}_km"), kort, lang) for kort, lang in (("super", "supermarkt"), ("trein", "treinstation"), ("huisarts", "huisarts"))]
     afst = [a for a in afst if _is_getal(a[0])]
     if afst:
-        uit.append(_omgeving("Voorzieningen", ", ".join(f"{kort} {nl(x)} km" for x, kort, _ in afst[:2]), bron, "voorzieningen",
+        # De supermarkt heeft een eigen item (_items_supermarkt); in de waarde daarom alleen trein en huisarts.
+        kort_afst = [a for a in afst if a[1] != "super"] or afst
+        uit.append(_omgeving("Voorzieningen", ", ".join(f"{kort} {nl(x)} km" for x, kort, _ in kort_afst[:2]), bron, "voorzieningen",
                              "Gemiddelde afstand over de weg vanuit de buurt: "
                              + ", ".join(f"{lang} {nl(x)} km" for x, _, lang in afst) + f" {uitgave}."))
     delen = _procenten((kc.get("aardgasvrij_pct"), "aardgasvrij"), (kc.get("stadsverwarming_pct"), "warmtenet"))
@@ -2513,6 +2647,46 @@ def _items_dichtbij(verrijking, dr: dict) -> list[dict]:
     return []
 
 
+def _items_supermarkt(tekst_signaal: dict | None, verrijking, dr: dict) -> list[dict]:
+    """Een supermarkt dichtbij (wens eigenaar, 11 dec 2026): om de hoek een minpunt, op loopafstand een klein pluspunt.
+
+    Hooguit één item. Het sterkste signaal wint: de advertentietekst (supermarkt_tekst) boven het
+    CBS-buurtgemiddelde. Funda's detail-antwoord heeft geen afstand tot de supermarkt (meting 11 dec 2026).
+    - In het pand, om de hoek of op hooguit supermarkt_let_op_m (tekst): "let op", supermarkt_punten, met de
+      vraag naar laden en lossen (vrachtverkeer voor de deur).
+    - Op loopafstand (tekst; een afstand tot supermarkt_loop_m of hooguit supermarkt_loop_min minuten
+      lopen): pluspunt supermarkt_loop_punten.
+    - Alleen het CBS-gemiddelde: informatief, 0 punten. Het is de gemiddelde afstand over de weg voor alle
+      inwoners van de buurt en zegt niets over deze woning; er rust nooit een punt op.
+    - Niets: geen item, geen minpunt."""
+    kst, kc, _ = _bron(verrijking, "kerncijfers")
+    km = (kc or {}).get("supermarkt_km") if kst == "ok" else None
+    km = km if _is_getal(km) and km >= 0 else None
+    jaar = (kc or {}).get("jaar") or 2024
+    cbs_zin = f" Ter vergelijking: in de buurt gemiddeld {nl(km)} km over de weg (CBS {jaar})." if km is not None else ""
+    if tekst_signaal and tekst_signaal.get("stand") in SUPERMARKT_STANDEN:
+        stand, wat = tekst_signaal["stand"], tekst_signaal.get("wat") or "supermarkt"
+        meter, minuten = tekst_signaal.get("meter"), tekst_signaal.get("minuten")
+        uitleg = "Uit de advertentietekst, geen meting." + cbs_zin
+        wie = "supermarkt" if wat == "supermarkt" else "winkelcentrum" if wat == "winkelcentrum" else "winkels"
+        if stand in ("pand", "hoek"):
+            waar = "in hetzelfde pand" if stand == "pand" else f"op {meter} m" if meter is not None else "om de hoek"
+            return [_item(SUPERMARKT, "let_op", f"{wie.capitalize()} dichtbij", waar, "advertentie", dr["supermarkt_punten"],
+                          kort=f"{wie} {waar}", uitleg=uitleg,
+                          vraag=f"Vraag naar de laad- en lostijden van de {wie} en waar de laadplek is.")]
+        waar = (f"op {meter} m" if meter is not None else f"op {minuten} min lopen" if minuten is not None
+                else "op loopafstand")
+        label = "Supermarkt in de buurt" if wie == "supermarkt" else "Winkels in de buurt"
+        return [_item(SUPERMARKT, "goed", label, f"{wie} {waar}" if wie != "supermarkt" else waar, "advertentie",
+                      dr["supermarkt_loop_punten"], kort=f"{wie} {waar}", uitleg=uitleg)]
+    if km is not None:
+        return [_item(SUPERMARKT, "neutraal", "Supermarkt (CBS)", f"gemiddeld {nl(km)} km in de buurt", f"CBS {jaar}",
+                      kort="supermarkt buurt",
+                      uitleg=f"Gemiddelde afstand over de weg van alle inwoners van de buurt tot de dichtstbijzijnde grote "
+                             f"supermarkt (CBS, uitgave {jaar}). Zegt niets over deze woning: geen plus- of minpunt.")]
+    return []
+
+
 def _items_buurt(twijfel_z: list[str], verrijking, dr: dict) -> list[dict]:
     """Buurt: jouw lijst blijft leidend, data vult aan (nooit bevolkingskenmerken).
 
@@ -2697,6 +2871,7 @@ def beoordeel(d: dict, details: dict | None, routes: list | None, twijfel: list 
                           "funderingsherstel" in sig_ids, dr),
         *_items_geluid(verrijking, dr),
         *_items_dichtbij(verrijking, dr),
+        *_items_supermarkt(supermarkt_tekst(tekst, dr), verrijking, dr),
         *_items_buurt(twijfel_z, verrijking, dr),
         *omgeving_items(verrijking, dr, monument_funda=bool(w.get("is_monument"))),
         # Alleen als er nu wel een prijs is; nooit rekenen met prijs 0.
