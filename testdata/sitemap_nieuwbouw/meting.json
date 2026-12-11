@@ -1,5 +1,5 @@
 {
- "_doc": "Eenmalige meting of nieuwbouw via de sitemaproute mee kan, 11 dec 2026, vanaf een sandbox (niet vanaf Actions). Clients: het vaste profiel uit funda_sitemap_zoek (UA, IMPERSONATE) voor www.funda.nl en de eerlijke client (funda_zoek.Funda) voor het detail-endpoint. Gebruikt: robots.txt, de index, 1 nieuwbouw-sitemap, 3 detail-calls en 1 projectpagina (403, daarna gestopt). sitemap-detail-nieuwbouw_ingekort.xml hiernaast is een ingekort deel van de echte sitemap (6 van 2.088 URL's, ongewijzigd).",
+ "_doc": "Eenmalige meting of nieuwbouw via de sitemaproute mee kan, 11 dec 2026, vanaf een sandbox (niet vanaf Actions). Clients: het vaste profiel uit funda_sitemap_zoek (UA, IMPERSONATE) voor www.funda.nl en de eerlijke client (funda_zoek.Funda) voor het detail-endpoint. Gebruikt: robots.txt, de index, 1 nieuwbouw-sitemap, 3 detail-calls en 1 projectpagina (403, daarna gestopt). sitemap-detail-nieuwbouw_ingekort.xml hiernaast is een ingekort deel van de echte sitemap (6 van 2.088 URL's; vorm, id's en lastmod ongewijzigd, de projectnamen fictief).",
  "robots_www": "200; Allow /detail/, Sitemap: https://www.funda.nl/sitemap_index.xml/ (ongewijzigd sinds 6 nov 2026)",
  "index": {
   "status": 200,

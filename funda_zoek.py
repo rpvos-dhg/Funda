@@ -812,8 +812,17 @@ class DetailCacheZoeker(DropIn):
         return listing
 
 
+def _is_project_url(u) -> bool:
+    """Een nieuwbouwproject of een ander soort detailpagina dan /detail/koop/: geen woning. Het detail-endpoint geeft
+    voor een project 204 zonder inhoud, en zo'n call telt als storing voor DICHT_NA (funda_sitemap_zoek, nieuwbouw)."""
+    s = str(u or "").lower()
+    return "/nieuwbouw/" in s or "/project-" in s or ("/detail/" in s and "/detail/koop/" not in s)
+
+
 def _pool_ident(sleutel: str, rec: dict):
-    """Waarmee get_listing deze woning kan ophalen, of None."""
+    """Waarmee get_listing deze woning kan ophalen, of None. Een project-URL: None, dus geen call."""
+    if _is_project_url(rec.get("url")) or _is_project_url(sleutel):
+        return None
     if rec.get("url"):
         return _volledige_url(rec["url"])
     if sleutel.isdigit():

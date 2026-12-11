@@ -960,6 +960,8 @@ def test_nieuwbouw_niet_mee() -> bool:
     ok = check("fixture: urlset met lastmod per URL", soort == "urlset" and len(items) == 6
                and all(lm for _u, lm in items))
     ok &= check("alleen projecten", all("/detail/nieuwbouw/" in u and "/project-" in u for u, _lm in items))
+    ok &= check("fictieve projectnamen (geen echte straat- of projectnaam in de repo)",
+                all(re.search(r"/project-[a-z0-9-]*(?:proef|voorbeeld|test)", u) for u, _lm in items))
     ok &= check("project is geen woning", all(woning_uit_url(u) is None for u, _lm in items))
     ok &= check("geen kandidaten in Den Haag en Voorburg", kandidaten_uit(items, ["den-haag", "voorburg"]) == [])
     # Projecten tussen de koopwoningen: geen detail-call voor een project.

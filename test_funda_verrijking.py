@@ -1895,6 +1895,18 @@ def test_school() -> bool:
             ok &= check(f"kapot antwoord {kapot} is een fout", False)
         except v.BronFout:
             pass
+    woon = dict(f0, properties=dict(f0["properties"], gebruiksdoel="woonfunctie,onderwijsfunctie"))
+    ok &= check("woonfunctie met onderwijsfunctie op het punt: misschien de woning zelf, telt niet",
+                v.school_parse({"features": [woon]}, lat, lon)["afstand_m"] is None
+                and v.school_parse({"features": [woon]}, lat + 50 / 111_320, lon)["afstand_m"] == 50)
+    vol = {"features": [copy.deepcopy(f0) for _ in range(v.SCHOOL_LIMIET)], "numberReturned": v.SCHOOL_LIMIET}
+    for antwoord in (vol, {"features": [copy.deepcopy(f0)], "numberReturned": v.SCHOOL_LIMIET}):
+        try:
+            v.school_parse(antwoord, lat, lon)
+            ok &= check("volle pagina is een fout (de dichtste kan ontbreken)", False)
+        except v.BronFout:
+            pass
+    ok &= check("limiet is het maximum van PDOK", v.SCHOOL_LIMIET == 1000)
     ok &= check("onverwachte features worden overgeslagen",
                 v.school_parse({"features": [1, None, {"properties": []}, {"geometry": {"coordinates": "x"},
                                                                           "properties": dict(f0["properties"])}]}, lat, lon)["aantal"] == 0)

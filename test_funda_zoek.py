@@ -2230,6 +2230,23 @@ def test_pool() -> bool:
     ok &= check("detail-call gecacht voor de rest van de run",
                 zoeker.get_listing(1000001) is not None and client.calls.count(1000001) == 1)
 
+    # Een nieuwbouwproject in de tracking (een oudere route): geen detail-call. Het endpoint geeft 204, en dat
+    # telde als storing voor DICHT_NA.
+    proj = "https://www.funda.nl/detail/nieuwbouw/den-haag/project-voorbeeldhof/40000001/"
+    tracking3 = {"40000001": {"last_seen": vandaag, "url": proj},
+                 "/detail/nieuwbouw/voorburg/project-proeftuin/40000002/": {"last_seen": vandaag},
+                 "1000001": {"last_seen": vandaag}}
+    client3 = Client()
+    fz.controleer_pool(fz.DetailCacheZoeker(client3), tracking3, set(), dagen=120, maximum=50, pauze=0)
+    ok &= check("project-URL: geen detail-call, niet als weg gemarkeerd",
+                not any("nieuwbouw" in str(c) or c in (40000001, 40000002) for c in client3.calls)
+                and len(client3.calls) == 1 and not any(r.get("weg") for r in tracking3.values()), str(client3.calls))
+    ok &= check("_pool_ident: alleen /detail/koop/ en oude vormen",
+                fz._pool_ident("40000001", {"url": proj}) is None
+                and fz._pool_ident("x", {"url": "https://www.funda.nl/detail/huur/den-haag/appartement-x/1/"}) is None
+                and fz._pool_ident("1000001", {}) == 1000001
+                and fz._pool_ident("x", {"url": "https://www.funda.nl/detail/koop/den-haag/appartement-x/1/"}) is not None)
+
     # Storing: alles faalt. Dan stoppen (main() maakt er exit 2 van), en mag er
     # niets als weg gemarkeerd worden, ook niet bij een woning die al twee
     # mislukkingen had.

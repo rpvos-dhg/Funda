@@ -20,7 +20,7 @@ Tien bronnen, elk fail-soft: een kapotte bron geeft "onbekend" en de run gaat do
 - klimaat:   Klimaateffectatlas: wateroverlast rond het pand, overstromingskans, grondwateroverlast.
 - erfgoed:   RCE via PDOK: beschermd stads- of dorpsgezicht op het punt, rijksmonumenten binnen 25 m.
 - school:    BAG via PDOK: het dichtstbijzijnde onderwijsgebouw (verblijfsobject met gebruiksdoel
-             onderwijsfunctie) binnen SCHOOL_STRAAL_M, hemelsbreed tussen de adrespunten (11 dec 2026).
+             onderwijsfunctie) binnen SCHOOL_STRAAL_M, hemelsbreed van funda's punt tot het BAG-punt (11 dec 2026).
 
 Kerncijfers tot en met erfgoed zijn van 18 nov 2026 en tellen in het model nog niet mee in de score (0
 punten). De school telt wel mee: funda_beoordeling, onderdeel dichtbij.
@@ -229,12 +229,18 @@ MONUMENT_STRAAL_M = 25
 # mee, zonder niet). Gemeten op 11 dec 2026 op vijf openbare plekken in Den Haag (meting.json): 0,6 tot
 # 1,3 s, nul tot drie treffers binnen 200 m. De BAG zegt niet welke soort onderwijs: ook een hogeschool of
 # een opleidingscentrum heeft deze functie. Alleen verblijfsobjecten in gebruik of in verbouwing tellen;
-# ingetrokken, gevormd (nog niet gebouwd) en niet gerealiseerd niet. Afstand hemelsbreed tussen het punt van
-# de woning en het adrespunt van het onderwijsgebouw. Een school in hetzelfde pand blijkt uit het
+# ingetrokken, gevormd (nog niet gebouwd) en niet gerealiseerd niet. Afstand hemelsbreed van funda's punt van
+# de woning tot het BAG-punt (adrespunt) van het onderwijsgebouw. Een school in hetzelfde pand blijkt uit het
 # gebruiksdoel van het pand (bron bag, geen extra verzoek); dat doet funda_beoordeling.
+# Niet pagineren: het budget rekent één verzoek per woning. De limiet is het maximum van PDOK (1000, ook in
+# bag_ophalen); komen er evenveel treffers terug, dan kan de dichtstbijzijnde op een volgende pagina staan
+# (de volgorde is niet op afstand) en is de bron onbekend in plaats van een mogelijk verkeerde afstand.
+# Een verblijfsobject met ook een woonfunctie vlak bij het punt (SCHOOL_EIGEN_M) kan de woning zelf zijn (een
+# praktijkruimte aan huis): dat telt niet. funda's punt en het BAG-adrespunt liggen tot zo'n 30 m uit elkaar.
 SCHOOL_DOEL = "onderwijsfunctie"
 SCHOOL_STRAAL_M = 200               # ruim boven de informatiegrens van het model (150 m)
-SCHOOL_LIMIET = 100
+SCHOOL_LIMIET = 1000
+SCHOOL_EIGEN_M = 30
 SCHOOL_STATUS = ("Verblijfsobject in gebruik", "Verblijfsobject in gebruik (niet ingemeten)",
                  "Verbouwing verblijfsobject")
 
@@ -1056,10 +1062,16 @@ def school_parse(antwoord: dict, lat: float, lon: float, straal_m: float = SCHOO
     """Het dichtstbijzijnde onderwijsgebouw binnen straal_m van het punt, en het aantal panden ermee.
 
     Alleen verblijfsobjecten met onderwijsfunctie (ook naast een ander doel) en een status in
-    SCHOOL_STATUS. Meerdere verblijfsobjecten in één pand tellen als één. Geen treffer = afstand None.
-    Een antwoord zonder lijst features is een fout (geen "geen school" voor een half jaar in de cache)."""
+    SCHOOL_STATUS; niet een met ook een woonfunctie binnen SCHOOL_EIGEN_M (dat kan de woning zelf zijn).
+    Meerdere verblijfsobjecten in één pand tellen als één. Geen treffer = afstand None. Een antwoord zonder
+    lijst features is een fout (geen "geen school" voor een half jaar in de cache), net als een volle pagina
+    (SCHOOL_LIMIET treffers: de dichtstbijzijnde kan ontbreken)."""
     per_pand: dict[str, float] = {}
-    for i, f in enumerate(_features(antwoord, verplicht=True)):
+    fs = _features(antwoord, verplicht=True)
+    terug = antwoord.get("numberReturned")
+    if len(fs) >= SCHOOL_LIMIET or (isinstance(terug, int) and not isinstance(terug, bool) and terug >= SCHOOL_LIMIET):
+        raise BronFout("meer onderwijsgebouwen dan de limiet")
+    for i, f in enumerate(fs):
         if not isinstance(f, dict):
             continue
         p = _props(f)
@@ -1072,6 +1084,8 @@ def school_parse(antwoord: dict, lat: float, lon: float, straal_m: float = SCHOO
             continue
         if not math.isfinite(m) or m > straal_m:
             continue
+        if m <= SCHOOL_EIGEN_M and "woonfunctie" in _doelen(p.get("gebruiksdoel")):
+            continue                                   # misschien de woning zelf, met een lesruimte aan huis
         panden = [h for h in (p.get("pand.href") or []) if isinstance(h, str)]
         sleutel = panden[0] if panden else f"vbo-{i}"
         per_pand[sleutel] = min(m, per_pand.get(sleutel, math.inf))

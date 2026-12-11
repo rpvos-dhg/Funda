@@ -255,6 +255,7 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
     (`DetailCacheZoeker`, `SitemapZoeker.pool_oordeel()`). De sitemap bepaalt wat
     de pool niet hoeft op te halen, het detail-endpoint bepaalt wat weg is. Niet
     meer in de sitemap = één controle-call.
+    Een project-URL (nieuwbouw) krijgt nooit een call (`_pool_ident`).
   - Tests: `test_pool`, `test_pool_in_run`, `test_geen_dubbele_detail_calls`.
 - **HTML-route** (lokaal; op Actions 403): de straal moet een waarde zijn die
   funda kent (1, 2, 5, 10, 15, 30, 50), anders komt er status 200 met nul
@@ -328,10 +329,14 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
   met supermarktlocaties die aan de regels van 9 voldoet (zie 14).
 - **Erfpacht:** een canon alleen met bedrag en periode bij "erfpacht" of "canon"
   in dezelfde zin, tot 10.000 per jaar (`CANON_MAX_JAAR`); geen afkoopsom, geen
-  canon uit de VvE-bijdrage, geen canon die later ingaat. Afkoop telt alleen in
-  een zin over erfpacht of canon. "Eigen grond" of "Volle eigendom" in een
-  kenmerk gaat voor op de tekst. Bij twijfel onbekend met een vraag, nooit een
-  verzonnen canon. Test: `test_erfpacht_herkenning`.
+  canon als "inclusief"/"inbegrepen" direct bij canon staat (VvE-bijdrage; "niet
+  inbegrepen" houdt hem), geen canon die later ingaat ("vanaf <jaar>" na dit jaar,
+  via `vandaag`). Twee canons voor verschillende dingen tellen op (`canon_delen`,
+  in de uitleg); hetzelfde bedrag één keer; anders twijfel. In "Lasten" is een
+  bedrag zonder periode onder 100 onbekend. Een afkoop die vóór dit jaar afliep
+  laat de canon van nu staan. "Eigen grond" of "Volle eigendom" in een kenmerk
+  gaat voor. Bij twijfel onbekend met een vraag, nooit een verzonnen canon.
+  Test: `test_erfpacht_herkenning`.
 - **Parsers:** een VvE-bijdrage onder 20 euro per maand, of boven 600 zonder
   genoemde periode, is onbekend (`VVE_MIN_MAAND`, `VVE_MAX_MAAND`; dan de
   aanname). Met de periode erbij (omgerekend, nooit geraden) geldt ook een
@@ -433,7 +438,9 @@ en de docstring van `funda_verrijking.py`.
   (`gebruiksdoel=*onderwijsfunctie*`, met sterretjes: gebouwen met meer doelen
   tellen mee; alleen in gebruik of in verbouwing), één verzoek per woning, 180
   dagen in de cache. Zegt niet welk soort onderwijs; kinderopvang zit er niet
-  in. Een nieuwe woning kost daardoor 9 verzoeken.
+  in. Een nieuwe woning kost daardoor 9 verzoeken. Afstand van funda's punt tot
+  het BAG-punt; niet pagineren: een volle pagina (1000) = onbekend. Woon- plus
+  onderwijsfunctie binnen 30 m kan de woning zelf zijn en telt niet.
 - **Een onverwacht antwoord** zet alleen die bron op "onbekend". Tests:
   `test_onverwachte_vormen`, `test_leefbaarometer_kapot`.
 - **Laagnamen en jaren met een datum** (`RIVM_LAGEN`, `RIVM_LUCHT_LAGEN`,
