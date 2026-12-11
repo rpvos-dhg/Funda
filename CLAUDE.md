@@ -337,10 +337,16 @@ vraagprijs per m2, en heeft ook `Disallow: /`.
   hooguit 6 minuten lopen, "op loopafstand") = +0,25; alleen het CBS-gemiddelde
   van de buurt = informatief, 0 punten (zegt niets over deze woning); onbekend =
   geen item. Hooguit één item. Bron: alleen de advertentietekst
-  (`supermarkt_tekst`); funda geeft geen afstand (5). Smal: geen ontkenning,
-  buren, vorige woning of plannen, geen "winkels" zonder boodschappen, geen
-  minpunt op "boodschappen" of een vage zin. Drempels `supermarkt_*`. Test:
-  `test_supermarkt`.
+  (`supermarkt_tekst`); funda geeft geen afstand (5). Het minpunt alleen als
+  de zin aantoonbaar over deze woning en een supermarkt gaat: de woning of het
+  gebouw als onderwerp boven of naast een supermarkt, "supermarkt om de hoek"
+  (niet "op de hoek van" iets anders), of een maat die over de supermarkt gaat
+  ("op 20 m van de supermarkt", "de supermarkt ligt op 30 m"); een maat bij iets
+  anders (tramhalte, parkeren) telt niet. 1.200 m is 1200 m. Smal: geen
+  ontkenning, buren, vorige woning, verleden tijd of plannen, geen "winkels"
+  zonder boodschappen, geen minpunt op "boodschappen" of een vage zin. Liever
+  een terecht minpunt missen dan een onterecht geven. Drempels `supermarkt_*`.
+  Test: `test_supermarkt`.
 - **Erfpacht:** een canon alleen met bedrag en periode bij "erfpacht" of "canon"
   in dezelfde zin, tot 10.000 per jaar (`CANON_MAX_JAAR`); geen afkoopsom, geen
   canon als "inclusief"/"inbegrepen" direct bij canon staat (VvE-bijdrage; "niet

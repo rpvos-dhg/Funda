@@ -1720,55 +1720,95 @@ def lees_advertentie(tekst: str, alleen_feiten: bool = False) -> list[tuple]:
 
 # Supermarkt in de advertentietekst (wens eigenaar, 11 dec 2026). Funda's detail-antwoord heeft geen veld met
 # voorzieningen of afstanden (meting 11 dec 2026, testdata/funda_detail/meting.json); de tekst is de enige bron
-# over deze woning. Bewust smal: bij twijfel geen item, en nooit een minpunt op een vage zin.
+# over deze woning. De route naar een minpunt is streng: alleen een zin die aantoonbaar over deze woning en een
+# supermarkt gaat. Liever een terecht minpunt missen dan een onterecht geven. Het pluspunt mag ruimer.
 # Het doel: een supermarkt of een winkelcentrum. "de super" alleen met een plaatswoord erachter ("de super om
-# de hoek"), want "een super lichte woning" gaat niet over winkels.
-_SUPER_N = r"(?:supermarkt(?:en)?|winkelcentrum|super(?=\s*(?:[.,;!?]|$|\s(?:om|op|naast|ernaast|ligt|zit|is|bevindt)\b)))"
-_SUPER = r"(?:(?<![\w-])(?:supermarkt(?:en)?|winkelcentrum)|\b(?:de|een)\s+" + _SUPER_N + r")"
-# Alleen voor "op loopafstand": ook de winkels voor de (dagelijkse) boodschappen. Nooit voor een minpunt.
-_SUPER_LOOP = r"(?:" + _SUPER + r"|\b(?:dagelijkse\s+)?boodschappen\b)"
+# de hoek"), want "een super lichte woning" gaat niet over winkels. Niet "supermarktpand" of "supermarktketen".
+_SUPER_N = (r"(?:supermarkt(?:en)?\b|winkelcentrum\b"
+            r"|super(?=\s*(?:[.,;:!?]|$|\s(?:om|op|naast|ernaast|ligt|zit|is|bevindt)\b)))")
+_SUPER = r"(?:(?<![\w-])(?:supermarkt(?:en)?\b|winkelcentrum\b)|\b(?:de|een)\s+" + _SUPER_N + r")"
+# Alleen voor het pluspunt: ook de winkels voor de (dagelijkse) boodschappen. Nooit voor een minpunt.
+_BOODSCHAPPEN = r"\b(?:dagelijkse\s+)?boodschappen\b"
+_SUPER_LOOP = r"(?:" + _SUPER + r"|" + _BOODSCHAPPEN + r")"
+_DOEL_N = r"(?:" + _SUPER_N + r"|(?:dagelijkse\s+)?boodschappen\b)"
 # Woorden tussen het doel en "om de hoek": werkwoorden, lidwoorden, bijwoorden. Geen "en", "maar" of een
 # komma: dan gaat "om de hoek" over iets anders ("de supermarkt op loopafstand en de tram om de hoek").
 _SUPER_VUL = (r"(?:(?:ligt|liggen|zit|zitten|is|zijn|bevindt|bevinden|zich|vind|vindt|je|u|letterlijk|direct|pal"
               r"|vrijwel|bijna|zo|gewoon|ook|hier|daar|een|de|het|grote|kleine|ruime|nieuwe|gebouw|complex|pand"
               r"|woning|appartement|straat)\s+)")
-_SUPER_HOEK_WOORD = (r"(?:om\s+de\s+hoek|op\s+de\s+hoek|naast\s+de\s+deur|ernaast|aan\s+de\s+overkant(?:\s+van\s+de\s+straat)?"
-                     r"(?!\s+van)|tegenover\s+(?:de\s+woning|het\s+(?:gebouw|complex|pand|appartement)|de\s+(?:voor)?deur))")
-# Boven of naast: alleen als de zin over de woning of het gebouw gaat ("gelegen boven een supermarkt",
-# "het appartement ligt naast een supermarkt"); "de bakker naast de supermarkt" telt niet.
-_SUPER_WIJ = (r"(?:^\s*|\b(?:gelegen|ligt|liggen|wonen|woont|woning|appartement|bovenwoning|gebouw|complex|pand|staat"
-              r"|bevindt\s+zich)\s+(?:[\w-]+\s+){0,2}?)")
+# "Om de hoek" en "op de hoek" alleen zonder "van <iets anders>": "op de hoek van het winkelcentrum" zegt niets
+# over de afstand tot de woning; "op de hoek van de straat" wel.
+_SUPER_HOEK_WOORD = (r"(?:(?:om|op)\s+de\s+hoek(?:\s+van\s+(?:de|onze|deze)\s+straat)?(?!\s+van\b)|naast\s+de\s+deur(?!\s+van\b)"
+                     r"|ernaast|aan\s+de\s+overkant(?:\s+van\s+de\s+straat)?(?!\s+van)"
+                     r"|tegenover\s+(?:de\s+woning|het\s+(?:gebouw|complex|pand|appartement)|de\s+(?:voor)?deur))")
+# Boven of naast: alleen met de woning of het gebouw als onderwerp ("het appartement ligt boven een supermarkt",
+# "de woning ligt pal naast een supermarkt"), of met "gelegen" aan het begin van de zin ("Gelegen boven een
+# supermarkt", "Boven een supermarkt gelegen"). "Het park ligt naast een supermarkt" telt niet.
+_SUPER_ONDERWERP = (r"\b(?:woning|appartement|bovenwoning|benedenwoning|gebouw|complex|pand|flat|portiekflat)\s+"
+                    r"(?:(?:ligt|liggen|is|zijn|bevindt|zich|gelegen|zit|staat)\s+){1,3}")
+_SUPER_BIJ = r"(?:pal\s+|direct\s+|vlak\s+)?(?P<bij>boven|bovenop|naast)\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N
+_SUPER_WONING = [re.compile(p) for p in (
+    _SUPER_ONDERWERP + _SUPER_BIJ,
+    r"^\s*(?:gelegen|gesitueerd)\s+" + _SUPER_BIJ,
+    r"^\s*(?:pal\s+|direct\s+)?(?P<bij>boven|bovenop|naast)\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N + r"\s+gelegen\b",
+)]
 _SUPER_PAND = [re.compile(p) for p in (
-    _SUPER_WIJ + r"(?:pal\s+|direct\s+)?(?:boven|bovenop)\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N,
     _SUPER_N + r"\s+(?:(?:zit|zitten|bevindt|zich|is|gevestigd|ligt)\s+){0,3}(?:onder\s+(?:de\s+woning|het\s+(?:appartement"
-    r"|gebouw|complex|pand))|onderin\s+het\s+(?:gebouw|complex|pand)|in\s+de\s+plint|op\s+de\s+begane\s+grond)\b",
+    r"|gebouw|complex|pand))|onderin\s+het\s+(?:gebouw|complex|pand)|in\s+de\s+plint|op\s+de\s+begane\s+grond)\b"
+    r"(?!\s+van\s+(?!het\s+(?:gebouw|complex|pand)\b))",
     r"\b(?:onder(?:in)?\s+(?:de\s+woning|het\s+(?:appartement|gebouw|complex|pand))|in\s+de\s+plint(?:\s+van\s+het\s+"
     r"(?:gebouw|complex|pand))?|op\s+de\s+begane\s+grond(?:\s+van\s+het\s+(?:gebouw|complex|pand))?)\s+"
     r"(?:(?:zit|zitten|bevindt|zich|is|zijn|ligt|gevestigd)\s+){1,3}" + _SUPER,
-    r"\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b[^.;]{0,40}?" + _SUPER,
-    _SUPER + r"[^.;]{0,30}?\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b",
+    r"\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b[^.;,]{0,40}?" + _SUPER,
+    _SUPER + r"[^.;,]{0,30}?\bin\s+hetzelfde\s+(?:gebouw|pand|complex)\b",
 )]
 _SUPER_HOEK = [re.compile(p) for p in (
     _SUPER + r"\s+" + _SUPER_VUL + r"{0,4}" + _SUPER_HOEK_WOORD,
     r"\b" + _SUPER_HOEK_WOORD + r"\s+" + _SUPER_VUL + r"{0,4}?" + _SUPER,
-    _SUPER_WIJ + r"(?:pal\s+|direct\s+|vlak\s+)?naast\s+(?:een|de|het)\s+(?:[\w-]+\s+)?" + _SUPER_N,
 )]
+# Maten. Een getal met punten in groepen van drie is een duizendtal (1.200 m), daarna pas een decimaal (1,2 km).
 _SUPER_ONGEVEER = r"(?:(?:ca\.?|circa|ongeveer|slechts|maar|nog\s+geen|minder\s+dan|zo'?n|een)\s+)?"
-_SUPER_METER = re.compile(r"\b(?:op|binnen)\s+" + _SUPER_ONGEVEER + r"(\d+(?:[.,]\d+)?)\s*(m|meter|km|kilometer)\b")
+_SUPER_GETAL = r"(?P<g>\d{1,3}(?:\.\d{3})+(?![.,]?\d)|\d+(?:[.,]\d+)?)"
+_SUPER_TEL = (r"(?P<n>\d+|één|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|enkele|een\s+paar|paar)\s+"
+              r"(?:minuutjes?|minuten|minuut|min\.?)\s+(?:lopen|loopafstand|wandelen|te\s+voet)\b")
+_SUPER_MAAT = (r"(?:(?:op|binnen)\s+" + _SUPER_ONGEVEER + _SUPER_GETAL + r"\s*(?P<e>m|meter|km|kilometer)\b"
+               r"|(?:op|binnen|in)\s+" + _SUPER_ONGEVEER + _SUPER_TEL + r")")
 _TELWOORD = {"een": 1, "één": 1, "twee": 2, "drie": 3, "vier": 4, "vijf": 5, "zes": 6, "zeven": 7, "acht": 8, "negen": 9,
              "tien": 10}
-_SUPER_MINUTEN = re.compile(r"\b(?:op|binnen)\s+" + _SUPER_ONGEVEER + r"(\d+|één|een|twee|drie|vier|vijf|zes|zeven|acht"
-                            r"|negen|tien|enkele|een\s+paar|paar)\s+(?:minuutjes?|minuten|minuut|min\.?)\s+"
-                            r"(?:lopen|loopafstand|wandelen|te\s+voet)\b")
+# Een maat telt alleen als hij aantoonbaar over de supermarkt gaat:
+# - "<maat> van de supermarkt" ("op 20 meter van de supermarkt", "op 6 minuten lopen van de supermarkt");
+# - "supermarkt (ligt|zit|bevindt zich ...) op <maat>", niet gevolgd door "van <iets anders>" ("de supermarkt
+#   ligt op 45 meter afstand van de tramhalte" zegt niets over de woning);
+# - "<maat> (ligt|vind je ...) een supermarkt" en "Supermarkt: 400 m".
+# "Parkeren op 50 m van de supermarkt" of "de tramhalte op 50 m" geven dus geen afstand voor de supermarkt.
+_SUPER_WW = r"(?:(?:ligt|liggen|zit|zitten|is|zijn|bevindt|bevinden|zich|vind|vindt|je|u|er|al|dus|slechts)\s+)"
+_SUPER_MAAT_VAN = r"(?!\s+(?:afstand\s+|lopen\s+)?(?:van|vanaf|tot)\b)"
+# "<maat> van de supermarkt" alleen met de woning of de lezer als onderwerp, of aan het begin van de zin
+# ("U woont op 20 meter van de supermarkt", "Op 6 minuten lopen van de supermarkt"), eventueel na een eerdere
+# maat ("Op 200 meter van het park en op 20 meter van de supermarkt"). Niet "Parkeren op 50 m van de
+# supermarkt", en niet als er nog een onderwerp volgt ("Op 50 m van het winkelcentrum ligt het station").
+_SUPER_MAAT_KAAL = re.sub(r"\(\?P<\w+>", "(?:", _SUPER_MAAT)
+_SUPER_START = (r"(?:^\s*|\b(?:woont|wonen|woon|gelegen|gesitueerd)\s+|" + _SUPER_ONDERWERP + r")"
+                r"(?:" + _SUPER_MAAT_KAAL + r"\s+(?:afstand\s+)?(?:van|vanaf)\s+(?:[\w-]+\s+){1,3}?(?:en\s+|,\s*))?")
+_SUPER_KOPPEL = [re.compile(p) for p in (
+    _SUPER_START + _SUPER_MAAT + r"\s+(?:afstand\s+|lopen\s+)?(?:van|vanaf|tot)\s+(?:(?:de|het|een)\s+)?(?:[\w-]+\s+)?"
+    + _DOEL_N + r"(?!\s+(?:ligt|liggen|zit|zitten|vind|vindt|is|zijn|bevindt|staat|staan)\b)",
+    _SUPER_LOOP + r"\s+" + _SUPER_WW + r"{0,3}" + _SUPER_MAAT + _SUPER_MAAT_VAN,
+    r"(?:^|[,:]|\ben\b)\s*" + _SUPER_MAAT + r"\s+" + _SUPER_WW + r"{0,3}(?:(?:een|de|het)\s+)?(?:[\w-]+\s+)?" + _DOEL_N,
+    _SUPER_LOOP + r"\s*:\s*(?:(?:ca\.?|circa|ongeveer)\s+)?" + _SUPER_GETAL + r"\s*(?P<e>m|meter|km|kilometer)\b",
+)]
+# Alle maten in de zin, voor "op loopafstand": staat een andere maat dichter bij het doel, dan gaat die voor.
+_SUPER_ELKE_MAAT = re.compile(_SUPER_MAAT)
 # Verder dan lopen: een afstand die hier staat, gaat voor een "op loopafstand" verderop in de zin.
 _SUPER_VER = re.compile(r"\b(?:fiets|auto|rij)afstand\b|\bminuten\s+(?:fietsen|rijden|met\s+de\s+(?:fiets|auto|tram|bus))\b"
                         r"|\bmet\s+de\s+(?:auto|fiets|tram|bus)\b")
 _SUPER_LOOPAFSTAND = re.compile(r"\b(?:op|binnen)\s+(?:korte\s+|kleine\s+)?loopafstand\b|\blopend\s+bereikbaar\b"
                                 r"|\bte\s+voet\s+bereikbaar\b|\bop\s+(?:een\s+)?steenworp(?:afstand)?\b")
-# Een zin over iets anders dan deze woning: de buren, een vorige woning, plannen die nog niet vastliggen.
+# Een zin over iets anders dan deze woning: de buren, een vorige woning, wat er vroeger was of later komt.
 _SUPER_NIET = re.compile(_NIET_DEZE_WONING.pattern + r"|\b(?:vorige|vroegere|oude)\s+(?:woning|huis|adres|appartement)\b"
                          r"|\b(?:komt|komen|gepland|plannen|planning|mogelijk|wellicht|misschien|eventueel|zou|zal|toekomst"
-                         r"|wordt\s+gebouwd|in\s+aanbouw|in\s+ontwikkeling)\b")
+                         r"|gebouwd|in\s+aanbouw|in\s+ontwikkeling|gesloten|verdwenen|voorheen|vroeger|voormalige?|was|waren"
+                         r"|zat|zaten)\b")
 _SUPER_ONTKEND_IN = re.compile(r"\b(?:geen|niet|nergens|zonder)\b(?!\s+\d)")
 SUPERMARKT_STANDEN = ("pand", "hoek", "loop")
 
@@ -1786,18 +1826,28 @@ def _super_wat(stuk: str) -> str:
             else "winkels")
 
 
+def _super_meter(getal: str, eenheid: str) -> int:
+    """'1.200' m = 1200, '1,2' km = 1200, '0.5' km = 500."""
+    x = float(getal.replace(".", "")) if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", getal) else float(getal.replace(",", "."))
+    return round(x * (1000 if eenheid.startswith("k") else 1))
+
+
 def supermarkt_tekst(tekst: str, dr: dict | None = None) -> dict | None:
     """Wat zegt de advertentie over een supermarkt dichtbij? -> {"stand", "wat", "meter", "minuten"} of None.
 
-    stand "pand": in hetzelfde gebouw ("gelegen boven een supermarkt", "supermarkt in de plint", "in hetzelfde
-    complex zit een supermarkt"). "hoek": om de hoek, op de hoek, naast de deur, tegenover het gebouw, naast
-    (gelegen naast een supermarkt), of een afstand tot en met supermarkt_let_op_m. "loop": op loopafstand,
-    lopend bereikbaar, op hooguit supermarkt_loop_min minuten lopen of op hooguit supermarkt_loop_m. Verder weg
-    ("op 2 km", "op 10 minuten lopen", "op 5 minuten fietsen") of alleen "dichtbij": None. wat: supermarkt,
-    winkelcentrum of winkels (alleen bij loop: "de dagelijkse boodschappen op loopafstand").
-    Telt niet: een ontkenning ervoor of erachter, een zin over de buren of een vorige woning, en plannen
-    ("er komt mogelijk een supermarkt"). De sterkste vondst in de hele tekst wint (pand, dan hoek, dan loop):
-    dichterbij is wat de eigenaar wil weten. Alleen de tekst van de advertentie; geen namen van winkels."""
+    Minpunt (stand "pand" of "hoek"), streng: alleen als de zin aantoonbaar over deze woning en een supermarkt gaat.
+    "pand": de woning of het gebouw als onderwerp boven een supermarkt ("het appartement ligt boven een
+    supermarkt", "Gelegen boven een supermarkt"), of de supermarkt in de plint, onder het gebouw, in hetzelfde
+    pand. "hoek": de woning naast een supermarkt, "supermarkt om de hoek / op de hoek / naast de deur /
+    tegenover het gebouw", of een maat die over de supermarkt gaat ("op 20 meter van de supermarkt",
+    "de supermarkt ligt op 30 m") tot en met supermarkt_let_op_m. Pluspunt ("loop"), ruimer: op loopafstand,
+    lopend bereikbaar, of een maat die over het doel gaat tot supermarkt_loop_m of supermarkt_loop_min minuten
+    lopen. Een maat bij iets anders ("parkeren op 50 m van de supermarkt", "de tramhalte op 50 m") telt niet.
+    Verder weg ("op 1.200 meter", "op 10 minuten lopen", "op 5 minuten fietsen") of alleen "dichtbij": None.
+    wat: supermarkt, winkelcentrum of winkels (alleen bij loop: "de dagelijkse boodschappen op loopafstand").
+    Telt niet: een ontkenning ervoor of erachter, een zin over de buren of een vorige woning, wat er vroeger was
+    ("gesloten", "voorheen") en plannen ("er komt mogelijk een supermarkt"). De sterkste vondst in de hele tekst
+    wint (pand, dan hoek, dan loop): dichterbij is wat de eigenaar wil weten. Geen namen van winkels."""
     dr = dr or STANDAARD["drempels"]
     beste = None
 
@@ -1809,36 +1859,43 @@ def supermarkt_tekst(tekst: str, dr: dict | None = None) -> dict | None:
     for zin in _zinnen((tekst or "").lower()):
         if not re.search(_SUPER_LOOP, zin) or _SUPER_NIET.search(zin):
             continue
+        for p in _SUPER_WONING:
+            for m in p.finditer(zin):
+                if not _super_ontkend(zin, m.start(), m.end()):
+                    neem("hoek" if m.group("bij") == "naast" else "pand", _super_wat(m.group(0)))
         for stand, patronen in (("pand", _SUPER_PAND), ("hoek", _SUPER_HOEK)):
             for p in patronen:
                 for m in p.finditer(zin):
                     if not _super_ontkend(zin, m.start(), m.end()):
                         neem(stand, _super_wat(m.group(0)))
-        # Afstanden: elk doel krijgt de dichtstbijzijnde afstand in dezelfde zin (hooguit 80 tekens ertussen).
-        # Zo telt "op loopafstand van het park; de supermarkt op 2 km" niet als loopafstand van de supermarkt.
-        maten = ([("meter", m) for m in _SUPER_METER.finditer(zin)] + [("minuten", m) for m in _SUPER_MINUTEN.finditer(zin)]
-                 + [("loop", m) for m in _SUPER_LOOPAFSTAND.finditer(zin)] + [("ver", m) for m in _SUPER_VER.finditer(zin)])
+        # Maten die aantoonbaar over het doel gaan.
+        for p in _SUPER_KOPPEL:
+            for m in p.finditer(zin):
+                if _super_ontkend(zin, m.start(), m.end()):
+                    continue
+                wat = _super_wat(m.group(0))
+                if m.groupdict().get("g"):
+                    meter = _super_meter(m.group("g"), m.group("e"))
+                    if meter <= dr["supermarkt_let_op_m"] and wat != "winkels":
+                        neem("hoek", wat, meter=meter)
+                    elif meter <= dr["supermarkt_loop_m"]:
+                        neem("loop", wat, meter=meter)
+                elif m.groupdict().get("n"):
+                    n = m.group("n")
+                    n = int(n) if n.isdigit() else _TELWOORD.get(n)
+                    if n is None or n <= dr["supermarkt_loop_min"]:
+                        neem("loop", wat, minuten=n)
+        # "Op loopafstand": het doel krijgt de dichtstbijzijnde maat in de zin (hooguit 80 tekens ertussen); alleen
+        # als dat "op loopafstand" is, telt het. Zo telt "op loopafstand van het park; de supermarkt op 2 km" niet.
+        maten = ([("maat", m) for m in _SUPER_ELKE_MAAT.finditer(zin)] + [("loop", m) for m in _SUPER_LOOPAFSTAND.finditer(zin)]
+                 + [("ver", m) for m in _SUPER_VER.finditer(zin)])
         for d in re.finditer(_SUPER_LOOP, zin):
             afstand = lambda x: max(x[1].start() - d.end(), d.start() - x[1].end(), 0)  # noqa: E731
             soort, m = min(maten, key=afstand, default=(None, None))
-            if m is None or afstand((soort, m)) > 80 or soort == "ver":
+            if soort != "loop" or afstand((soort, m)) > 80:
                 continue
-            if _super_ontkend(zin, min(d.start(), m.start()), max(d.end(), m.end())):
-                continue
-            wat = _super_wat(d.group(0))
-            if soort == "meter":
-                meter = round(float(m.group(1).replace(",", ".")) * (1000 if m.group(2).startswith("k") else 1))
-                if meter <= dr["supermarkt_let_op_m"] and wat != "winkels":
-                    neem("hoek", wat, meter=meter)
-                elif meter <= dr["supermarkt_loop_m"]:
-                    neem("loop", wat, meter=meter)
-            elif soort == "minuten":
-                n = m.group(1)
-                n = int(n) if n.isdigit() else _TELWOORD.get(n)
-                if n is None or n <= dr["supermarkt_loop_min"]:
-                    neem("loop", wat, minuten=n)
-            else:
-                neem("loop", wat)
+            if not _super_ontkend(zin, min(d.start(), m.start()), max(d.end(), m.end())):
+                neem("loop", _super_wat(d.group(0)))
     return beste
 
 
