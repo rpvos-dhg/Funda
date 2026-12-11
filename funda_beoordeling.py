@@ -67,10 +67,10 @@ stond eerder zonder vraagprijs te koop; "onbekend" als de dag niet is bijgehoude
 routes: [{"label", "km", "soort": "weg"|"schatting"}]. twijfel: korte zinnen uit
 funda_zoek (bijv. "Twijfelbuurt Leyenburg (jouw lijst)."). verrijking: per bron
 {"status": "ok"|"onbekend"|"budget"|"uit"|"niet_nodig", "data": {...}, "reden": str}
-of direct de data (kaal, zonder status). Bronnen: bag, fundering, geluid, buurt en, zonder
-scoregewicht, kerncijfers, veiligheid, lucht, klimaat en erfgoed (omgeving_items()). rente: dict uit
-funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud", "melding"}. Zonder rente:
-financien.rente.pct uit de config, anders STANDAARD_RENTE (4,11%, 6 juli 2026).
+of direct de data (kaal, zonder status). Bronnen: bag, fundering, geluid, buurt, school
+(_items_dichtbij()) en, zonder scoregewicht, kerncijfers, veiligheid, lucht, klimaat en erfgoed
+(omgeving_items()). rente: dict uit funda_rente.huidige_rente(): {"pct", "bron", "datum", "oud",
+"melding"}. Zonder rente: financien.rente.pct uit de config, anders STANDAARD_RENTE (4,11%, 6 juli 2026).
 
 Uitvoer (het datacontract)
 ==========================
@@ -244,12 +244,14 @@ STANDAARD: dict = {
         "woonlasten": 1, "buitenruimte": 1, "oppervlak": 1, "woonlaag_lift": 1, "reisafstand": 1,
         "energielabel": 1, "erfpacht": 1, "vve": 1, "fundering": 1, "geluid": 1, "buurt": 1,
         "staat": 1, "clausules": 1, "markt": 1, "parkeren": 0, "schuin_dak": 1,
+        "dichtbij": 1,
         "_bereik": {
             "woonlasten": [-1.5, 1.5], "buitenruimte": [-1.5, 1.5], "oppervlak": [-1.0, 1.0],
             "woonlaag_lift": [-1.5, 0.0], "reisafstand": [-1.0, 1.0], "energielabel": [-1.0, 0.0],
             "erfpacht": [-2.0, 0.0], "vve": [-1.5, 0.5], "fundering": [-2.0, 0.5], "geluid": [-1.5, 0.0],
             "buurt": [-1.0, 0.5], "staat": [-1.5, 0.0], "clausules": [-1.0, 0.0], "markt": [-0.5, 0.5],
             "parkeren": [0.0, 0.5], "schuin_dak": [-1.0, 0.0],
+            "dichtbij": [-1.0, 0.0],
         },
     },
     "drempels": {
@@ -279,6 +281,8 @@ STANDAARD: dict = {
         "inhoud_per_m2_hoog": 3.3,
         "bouwjaar_verschil_bag_funda": 5,
         "schuin_dak_punten": -0.5,              # woonruimte onder een schuin dak (zeker); 0 = alleen melden
+        # Onderwijsgebouw dichtbij (wens eigenaar, 11 dec 2026), hemelsbreed tussen adrespunten. Zie _items_dichtbij.
+        "school_let_op_m": 75, "school_info_m": 150, "school_punten": -0.5,
         # Open bronnen van 18 nov 2026: alleen voor "let op" zonder punten (gewichten volgen later).
         "no2_eu_2030": 20, "no2_who": 10, "no2_eu_grens": 40,
         "pm25_eu_2030": 10, "pm25_who": 5, "pm25_eu_grens": 25,
@@ -1584,7 +1588,10 @@ def _dag_kort(x: date) -> str:
 # Onderdeel van de items uit de open bronnen van 18 nov 2026. Geen gewicht en geen bereik: ze tellen
 # niet mee in de score tot de spreiding tussen buurten bekend is. funda_ui toont ze in een eigen blok.
 OMGEVING = "omgeving"
-INFO_TONEN = (OMGEVING,)
+# Onderdeel "dichtbij": een onderwijsgebouw heel dichtbij (_items_dichtbij). Telt wel mee in de score; alleen
+# het informatieve item (75 tot 150 m, 0 punten) staat in het blok van de omgeving.
+DICHTBIJ = "dichtbij"
+INFO_TONEN = (OMGEVING, DICHTBIJ)
 # Informatieve items over de woning zelf ("Schuin dak: mogelijk", "Eerder zonder prijs"): funda_ui toont ze
 # in het blok Woning, de markdown in een eigen regel.
 INFO_WONING = ("prijsverloop", "schuin_dak")
@@ -2230,6 +2237,44 @@ def _items_geluid(verrijking, dr: dict) -> list[dict]:
                   vraag="Vraag aan welke kant de slaapkamer ligt en hoe de ramen zijn." if stap else None)]
 
 
+def _items_dichtbij(verrijking, dr: dict) -> list[dict]:
+    """Een onderwijsgebouw heel dichtbij: een minpunt (wens eigenaar, 11 dec 2026; geen pluspunt voor scholen).
+
+    Bron: de BAG (verblijfsobjecten met gebruiksdoel onderwijsfunctie, funda_verrijking bron school), hemelsbreed
+    tussen het punt van de woning en het adrespunt van het onderwijsgebouw. Waarom 75 m: dat is de overkant
+    van de straat of hetzelfde bouwblok (een straat met stoepen is 15 tot 25 m breed, een bouwblok 50 tot 80 m
+    diep), waar je het schoolplein hoort en het halen en brengen voor de deur staat. Een adrespunt kan 10 tot
+    30 m van de gevel liggen; 75 m vangt dus ook een groot schoolgebouw met de ingang om de hoek. Tot 150 m
+    (een blok verder) alleen ter informatie, verder weg niets. Een onderwijsgebouw in hetzelfde pand (het
+    gebruiksdoel van het pand in de BAG) is altijd "let op". Onbekend of uit: geen item en geen minpunt."""
+    st, sc, _ = _bron(verrijking, "school")
+    if st == "uit":
+        return []
+    bag_st, bag, _ = _bron(verrijking, "bag")
+    doel = (bag or {}).get("gebruiksdoel_pand") if bag_st == "ok" else None
+    doelen = [x.strip() for x in (doel.split(",") if isinstance(doel, str) else doel if isinstance(doel, list) else [])
+              if isinstance(x, str)]
+    bron, kort_bron = "BAG, gebruiksdoel onderwijs", "school"
+    uitleg = ("Hemelsbreed tussen de adrespunten. De BAG zegt niet welke soort onderwijs: ook een hogeschool of een "
+              "opleiding telt.")
+    vraag = "Vraag welke school het is, waar het schoolplein en de ingang liggen en hoe druk het halen en brengen is."
+    if "onderwijsfunctie" in doelen:
+        return [_item(DICHTBIJ, "let_op", "School dichtbij", "onderwijs in hetzelfde pand", bron, dr["school_punten"],
+                      kort=f"{kort_bron} in het pand", vraag=vraag,
+                      uitleg="Volgens de BAG heeft een deel van dit pand een onderwijsfunctie.")]
+    m = (sc or {}).get("afstand_m") if st == "ok" else None
+    if not _is_getal(m) or m < 0:
+        return []
+    m = int(round(m))
+    if m <= dr["school_let_op_m"]:
+        return [_item(DICHTBIJ, "let_op", "School dichtbij", f"onderwijsgebouw op {m} m", bron, dr["school_punten"],
+                      kort=f"{kort_bron} op {m} m", vraag=vraag, uitleg=uitleg)]
+    if m <= dr["school_info_m"]:
+        return [_item(DICHTBIJ, "neutraal", "School in de buurt", f"onderwijsgebouw op {m} m", bron,
+                      kort=f"{kort_bron} op {m} m", uitleg=uitleg)]
+    return []
+
+
 def _items_buurt(twijfel_z: list[str], verrijking, dr: dict) -> list[dict]:
     """Buurt: jouw lijst blijft leidend, data vult aan (nooit bevolkingskenmerken).
 
@@ -2413,6 +2458,7 @@ def beoordeel(d: dict, details: dict | None, routes: list | None, twijfel: list 
         *_items_fundering(verrijking, bj, bj_bag, n_vbo is not None and n_vbo <= dr["vve_klein_max_woningen"],
                           "funderingsherstel" in sig_ids, dr),
         *_items_geluid(verrijking, dr),
+        *_items_dichtbij(verrijking, dr),
         *_items_buurt(twijfel_z, verrijking, dr),
         *omgeving_items(verrijking, dr, monument_funda=bool(w.get("is_monument"))),
         # Alleen als er nu wel een prijs is; nooit rekenen met prijs 0.
@@ -2467,7 +2513,8 @@ def _samenvatten(cfg: dict, items: list[dict], gate: dict, twijfel: list[str], f
                                  if i["onderdeel"] != BINNENKLIMAAT and i.get("vraag")] + VRAGEN_ALTIJD))
     namen = ["bag", "fundering", "geluid", "buurt"]
     if isinstance(verrijking, dict):
-        namen += [k for k in verrijking if k in ("tevredenheid", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed")]
+        namen += [k for k in verrijking if k in ("tevredenheid", "kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed",
+                                                 "school")]
     poort_ = gate["poort"]
     return {
         "poort": poort_,

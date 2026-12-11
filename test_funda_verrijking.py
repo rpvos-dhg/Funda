@@ -77,6 +77,8 @@ class NepWeb:
         # "zonder_klimaat" = die lagen ontbreken in het antwoord; "klimaat_kapot" = onverwachte vorm.
         self.kea_combi: str | None = None
         self.kea_fund_leeg: set[str] = set()               # global_id's zonder kaartwaarde voor de fundering
+        # Onderwijsgebouwen rond een woning: global_id -> [(meter ten noorden, gebruiksdoel, status)].
+        self.school: dict[str, list] = {}
         buurten = sorted({w.get("neighbourhood") or "" for w in ws})
         self.code = {b: f"BU9{i:07d}" for i, b in enumerate(buurten)}
 
@@ -116,6 +118,20 @@ class NepWeb:
             return self.robots.get(host, (404, b"niet gevonden"))
         if host in self.status:
             return self.status[host], b"{}"
+        if host == "api.pdok.nl" and pad.endswith("/verblijfsobject/items") and "gebruiksdoel" in q:
+            # Onderwijsgebouwen: de vorm van bag_onderwijs_stadhuis.json, op de gevraagde afstanden.
+            basis = fixture("bag_onderwijs_stadhuis.json")
+            sjabloon = basis["features"][0]
+            w = self._midden(q)
+            fs = []
+            for i, (m, doel, status) in enumerate(self.school.get(str(w["global_id"]), []) if w else []):
+                f = copy.deepcopy(sjabloon)
+                f["properties"].update({"gebruiksdoel": doel, "status": status,
+                                        "pand.href": [v.BAG_PAND_PREFIX + f"school-{i}"]})
+                f["geometry"]["coordinates"] = [w["longitude"], w["latitude"] + m / 111_320]
+                fs.append(f)
+            basis["features"], basis["numberReturned"] = fs, len(fs)
+            return 200, json.dumps(basis).encode()
         if host == "api.pdok.nl" and pad.endswith("/verblijfsobject/items"):
             basis = fixture("bag_verblijfsobject_bbox.json")
             sjabloon = basis["features"][0]
@@ -973,39 +989,39 @@ def test_budget_per_woning() -> bool:
     def st(x):
         return {x[b]["status"] for b in v.BRONNEN}
 
-    # Eén nieuwe woning in een nieuwe buurt en gemeente: 8 + 3 + 2, plus robots.txt van vijf hosts.
+    # Eén nieuwe woning in een nieuwe buurt en gemeente: 9 + 3 + 2, plus robots.txt van vijf hosts.
     een = _eigen_punt(1)
     uit, cache, web, _ = run(een, 200)
     echt = len(web.calls)
-    ok &= check("nieuwe woning: 13 verzoeken plus 5 keer robots.txt", echt == 18 and web.aantal(pad="/robots.txt") == 5, str(echt))
+    ok &= check("nieuwe woning: 14 verzoeken plus 5 keer robots.txt", echt == 19 and web.aantal(pad="/robots.txt") == 5, str(echt))
     ok &= check("de telling vooraf is gelijk aan wat de woning echt kostte",
-                v.kosten(een[0], v.Sessie({}, VANDAAG), {}, *v.instellingen(cfg())) == 18)
+                v.kosten(een[0], v.Sessie({}, VANDAAG), {}, *v.instellingen(cfg())) == 19)
     ok &= check("de telling is nul als alles in de cache staat",
                 v.kosten(een[0], v.Sessie(cache, VANDAAG), cache, *v.instellingen(cfg())) == 0)
-    uit, _, web, _ = run(een, 18)
-    ok &= check("budget precies genoeg: de woning is heel", st(uit[str(een[0]["global_id"])]) == {"ok"} and len(web.calls) == 18)
+    uit, _, web, _ = run(een, 19)
+    ok &= check("budget precies genoeg: de woning is heel", st(uit[str(een[0]["global_id"])]) == {"ok"} and len(web.calls) == 19)
 
-    # Twee woningen op een eigen punt. Na de eerste (18) telt de tweede als 13 (buurt nog onbekend).
+    # Twee woningen op een eigen punt. Na de eerste (19) telt de tweede als 14 (buurt nog onbekend).
     twee = _eigen_punt(2)
     a, b = (str(w["global_id"]) for w in twee)
-    uit, _, web, _ = run(twee, 31)
-    ok &= check("net wel: 18 + 13 past, beide heel", st(uit[a]) == {"ok"} == st(uit[b]), str(st(uit[b])))
-    uit, cache, web, logs = run(twee, 30)
+    uit, _, web, _ = run(twee, 33)
+    ok &= check("net wel: 19 + 14 past, beide heel", st(uit[a]) == {"ok"} == st(uit[b]), str(st(uit[b])))
+    uit, cache, web, logs = run(twee, 32)
     ok &= check("net niet: de tweede krijgt overal 'budget', geen enkel verzoek voor hem",
-                st(uit[a]) == {"ok"} and st(uit[b]) == {"budget"} and len(web.calls) == 18, f"{st(uit[b])} {len(web.calls)}")
+                st(uit[a]) == {"ok"} and st(uit[b]) == {"budget"} and len(web.calls) == 19, f"{st(uit[b])} {len(web.calls)}")
     ok &= check("net niet: niets van de tweede woning als fout in de cache",
                 not any(e.get("fout") for s in v.SECTIES if s != "robots" for e in (cache.get(s) or {}).values()))
     ok &= check("net niet: als aantal in de log", any("1 woningen pasten niet in het budget" in r for r in logs), str(logs))
-    uit, _, web, _ = run(twee, 30, cache)
-    ok &= check("volgende run: de tweede is aan de beurt en wordt heel", st(uit[b]) == {"ok"} and 0 < len(web.calls) <= 13)
+    uit, _, web, _ = run(twee, 32, cache)
+    ok &= check("volgende run: de tweede is aan de beurt en wordt heel", st(uit[b]) == {"ok"} and 0 < len(web.calls) <= 14)
 
     # Het budget gaat naar de volgende woning die wel past: de derde staat op het punt van de eerste en
     # vraagt alleen nog de BAG (2 verzoeken).
     drie = _eigen_punt(2) + _eigen_punt(1, global_id=8_100_009, house_number="99")
     c = str(drie[2]["global_id"])
-    uit, _, web, _ = run(drie, 30)
-    ok &= check("de tweede past niet, de derde wel: 18 + 2 verzoeken",
-                st(uit[a]) == {"ok"} and st(uit[b]) == {"budget"} and st(uit[c]) == {"ok"} and len(web.calls) == 20,
+    uit, _, web, _ = run(drie, 32)
+    ok &= check("de tweede past niet, de derde wel: 19 + 2 verzoeken",
+                st(uit[a]) == {"ok"} and st(uit[b]) == {"budget"} and st(uit[c]) == {"ok"} and len(web.calls) == 21,
                 f"{st(uit[b])} {st(uit[c])} {len(web.calls)}")
     ok &= check("uitvoer in de volgorde van de invoer", list(uit) == [a, b, c])
 
@@ -1026,16 +1042,16 @@ def test_budget_per_woning() -> bool:
     for _ in range(4):
         uit, cache, web, _ = run(een, 10, cache)
         per_run.append(len(web.calls))
-    ok &= check("te duur voor het budget (18 > 10): toch begonnen, na twee runs heel",
-                per_run[0] == 10 and per_run[1] == 8 and per_run[2:] == [0, 0]
+    ok &= check("te duur voor het budget (19 > 10): toch begonnen, na twee runs heel",
+                per_run[0] == 10 and per_run[1] == 9 and per_run[2:] == [0, 0]
                 and st(uit[str(een[0]["global_id"])]) == {"ok"}, str(per_run))
     # Maar alleen met een onaangeroerd budget: achter een andere woning wacht hij op de volgende run.
     uit, _, web, _ = run(twee, 20)
-    ok &= check("een te dure woning begint niet met een aangebroken budget", len(web.calls) == 18)
+    ok &= check("een te dure woning begint niet met een aangebroken budget", len(web.calls) == 19)
 
     # Ook niet achter een woning die elke run een paar verzoeken vraagt en daarmee het budget aanbreekt:
     # de te dure woning gaat voorop. Hier: een bekend punt met een nieuw huisnummer (alleen de BAG, 2
-    # verzoeken, Past) en daarachter een nieuwe woning die 13 kost bij een budget van 10 (Past niet).
+    # verzoeken, Past) en daarachter een nieuwe woning die 14 kost bij een budget van 10 (Past niet).
     _, cache, _, _ = run(een, 200)
     goedkoop = _eigen_punt(1, global_id=8_100_050, house_number="77")
     goedkoop[0]["_beoordeling"] = {"poort": "PAST", "score": 9.0}
@@ -1440,7 +1456,8 @@ def test_log() -> bool:
     ok &= check("geen buurtnamen", not any((w.get("neighbourhood") or "~") in tekst for w in ws))
     ok &= check("gestopte host gemeld met status", "dataderden.cbs.nl deze run gestopt" in tekst and "403" in tekst)
     ok &= check("nieuwe bronnen in de log, per status geteld",
-                all(re.search(rf"{b} \d+ (ok|onbekend|budget|uit)", tekst) for b in ("kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed")), tekst)
+                all(re.search(rf"{b} \d+ (ok|onbekend|budget|uit)", tekst)
+                    for b in ("kerncijfers", "veiligheid", "lucht", "klimaat", "erfgoed", "school")), tekst)
     web2 = NepWeb(ws)
     for w in ws:
         web2.gezicht.add(str(w["global_id"]))
@@ -1495,7 +1512,7 @@ def test_bag_matching() -> bool:
     web2.ws = woningen()[:1]
     uit2 = v.verrijk(ws2, {}, cfg(), VANDAAG, http=web2, ua=UA, log=STIL)
     ok &= check("ruimere tweede poging vindt het adres", uit2[str(ws2[0]["global_id"])]["bag"]["status"] == "ok"
-                and web2.aantal("api.pdok.nl", "/verblijfsobject/") == 2)
+                and sum("/verblijfsobject/" in u and "gebruiksdoel=" not in u for u in web2.calls) == 2)
     return ok
 
 
@@ -1513,7 +1530,8 @@ def test_vorm() -> bool:
     ok &= check("status zoals het model hem leest",
                 {b: st for b, (st, _, _) in gelezen.items()}
                 == {"bag": "ok", "fundering": w["fundering"]["status"], "geluid": "onbekend", "buurt": "ok",
-                    "kerncijfers": "ok", "veiligheid": "ok", "lucht": "onbekend", "klimaat": "ok", "erfgoed": "ok"})
+                    "kerncijfers": "ok", "veiligheid": "ok", "lucht": "onbekend", "klimaat": "ok", "erfgoed": "ok",
+                    "school": "ok"})
     ok &= check("bag: bouwjaar en aantal_vbo_pand", {"bouwjaar", "aantal_vbo_pand"} <= set(gelezen["bag"][1] or {}))
     ok &= check("geluid kapot: geen data, wel een reden",
                 gelezen["geluid"][1] is None and bool(gelezen["geluid"][2]))
@@ -1846,11 +1864,133 @@ def test_geocode_gedeelde_stand() -> bool:
     return ok
 
 
+def test_school() -> bool:
+    print("School: onderwijsgebouwen uit de BAG rond het punt (gemeten 11 dec 2026)")
+    stadhuis, centraal, leeg = (fixture(f"bag_onderwijs_{n}.json") for n in ("stadhuis", "centraal", "leeg"))
+    ok = check("stadhuis: 138 m; verbouwing telt, gevormd niet",
+               v.school_parse(stadhuis, 52.0775, 4.3165) == {"afstand_m": 138, "aantal": 2, "straal_m": 200})
+    ok &= check("centraal: een tweede doel naast onderwijsfunctie telt mee",
+                v.school_parse(centraal, 52.0809, 4.3247) == {"afstand_m": 110, "aantal": 2, "straal_m": 200})
+    ok &= check("niets gevonden: afstand None, aantal 0",
+                v.school_parse(leeg, 52.0850, 4.3190) == {"afstand_m": None, "aantal": 0, "straal_m": 200})
+    f0 = stadhuis["features"][0]
+    lon, lat = f0["geometry"]["coordinates"]
+    ok &= check("op het adrespunt zelf: 0 m", v.school_parse(stadhuis, lat, lon)["afstand_m"] == 0)
+    zelfde_pand = {"features": [copy.deepcopy(f0), copy.deepcopy(f0)]}
+    zelfde_pand["features"][1]["geometry"]["coordinates"] = [lon, lat + 30 / 111_320]
+    ok &= check("twee verblijfsobjecten in één pand tellen als één, het dichtste geldt",
+                v.school_parse(zelfde_pand, lat + 30 / 111_320, lon) == {"afstand_m": 0, "aantal": 1, "straal_m": 200})
+    ver = {"features": [copy.deepcopy(f0)]}
+    ok &= check("buiten de straal (hoek van de bbox) telt niet",
+                v.school_parse(ver, lat + 0.0015, lon + 0.0024)["afstand_m"] is None)
+    ok &= check("ander gebruiksdoel of status telt niet",
+                v.school_parse({"features": [dict(f0, properties=dict(f0["properties"], gebruiksdoel="woonfunctie"))]}, lat, lon)["aantal"] == 0
+                and v.school_parse({"features": [dict(f0, properties=dict(f0["properties"], status="Verblijfsobject ingetrokken"))]},
+                                   lat, lon)["aantal"] == 0)
+    ok &= check("gebruiksdoel als lijst", v.school_parse(
+        {"features": [dict(f0, properties=dict(f0["properties"], gebruiksdoel=["kantoorfunctie", "onderwijsfunctie"]))]}, lat, lon)["aantal"] == 1)
+    for kapot in ({}, {"features": "x"}, {"features": None}):
+        try:
+            v.school_parse(kapot, lat, lon)
+            ok &= check(f"kapot antwoord {kapot} is een fout", False)
+        except v.BronFout:
+            pass
+    ok &= check("onverwachte features worden overgeslagen",
+                v.school_parse({"features": [1, None, {"properties": []}, {"geometry": {"coordinates": "x"},
+                                                                          "properties": dict(f0["properties"])}]}, lat, lon)["aantal"] == 0)
+
+    # Door verrijk(): één verzoek per woning, met jokertekens en een bbox rond het punt.
+    ws = woningen()[:3]
+    gid = [str(w["global_id"]) for w in ws]
+    web = NepWeb(ws)
+    web.school[gid[0]] = [(40, "onderwijsfunctie", "Verblijfsobject in gebruik"),
+                          (120, "bijeenkomstfunctie,onderwijsfunctie", "Verblijfsobject in gebruik")]
+    web.school[gid[1]] = [(60, "onderwijsfunctie", "Verblijfsobject ingetrokken"),
+                          (140, "onderwijsfunctie", "Verbouwing verblijfsobject")]
+    cache: dict = {}
+    logs: list[str] = []
+    uit = v.verrijk(ws, cache, cfg(), VANDAAG, http=web, ua=UA, log=logs.append)
+    a, b, c = (uit[g]["school"] for g in gid)
+    ok &= check("dichtstbijzijnde onderwijsgebouw per woning",
+                a["data"] == {"afstand_m": 40, "aantal": 2, "straal_m": 200}
+                and b["data"] == {"afstand_m": 140, "aantal": 1, "straal_m": 200}
+                and c["status"] == "ok" and c["data"]["afstand_m"] is None, str((a, b, c)))
+    urls = [u for u in web.calls if "gebruiksdoel=" in u]
+    ok &= check("één verzoek per woning, met *onderwijsfunctie* en een bbox",
+                len(urls) == len(ws) and all("gebruiksdoel=*onderwijsfunctie*" in u and "bbox=" in u for u in urls), str(urls[:1]))
+    ok &= check("robots.txt van api.pdok.nl eerst, één keer",
+                web.aantal("api.pdok.nl", "/robots.txt") == 1 and web.calls.index("https://api.pdok.nl/robots.txt") < web.calls.index(urls[0]))
+    ok &= check("eerlijke user-agent", all(h.get("User-Agent") == UA for h in web.headers))
+    ok &= check("cache: per gehasht punt, alleen de velden van de allowlist",
+                all(re.fullmatch(r"pt:[0-9a-f]{20}", k) for k in cache["school"])
+                and all(set(e["data"]) == set(v.VELDEN["school"]) for e in cache["school"].values()))
+    tekst = "\n".join(logs)
+    ok &= check("log: alleen aantallen", re.search(r"school 3 ok", tekst) is not None
+                and not re.search(r"\b5[0-3]\.\d{3}|\b[3-7]\.\d{4}|\b\d{4}\s?[A-Z]{2}\b|onderwijsfunctie|\b40 m", tekst), tekst)
+    web2 = NepWeb(ws)
+    uit2 = v.verrijk(ws, cache, cfg(), VANDAAG, http=web2, ua=UA, log=STIL)
+    ok &= check("tweede run: uit de cache, geen verzoek",
+                not any("gebruiksdoel=" in u for u in web2.calls) and uit2[gid[0]]["school"]["uit_cache"]
+                and uit2[gid[0]]["school"]["data"]["afstand_m"] == 40)
+    ok &= check("kosten: één verzoek per nieuwe woning",
+                v.kosten(ws[0], v.Sessie({}, VANDAAG), {}, *v.instellingen(cfg(bronnen={b: b == "school" for b in v.BRONNEN})))
+                == 2)   # robots.txt en het verzoek
+
+    # Weigering en serverfout: de host stopt (ook voor de BAG), school onbekend, geen woning minder.
+    for code in (401, 403, 429, 500):
+        webx = NepWeb(ws)
+        webx.status["api.pdok.nl"] = code
+        cx: dict = {}
+        uitx = v.verrijk(ws, cx, cfg(), VANDAAG, http=webx, ua=UA, log=STIL)
+        ok &= check(f"{code}: school onbekend, één verzoek naar de host", len(uitx) == len(ws)
+                    and {x["school"]["status"] for x in uitx.values()} == {"onbekend"}
+                    and webx.aantal("api.pdok.nl") - webx.aantal("api.pdok.nl", "/robots.txt") == 1
+                    and (code == 500 or cx["verrijking_weigering"]["api.pdok.nl"]["status"] == code))
+    # Time-out: onbekend, fout in de cache (morgen opnieuw), de rest gaat door.
+    web5 = NepWeb(ws)
+    orig5 = web5.__call__
+
+    def traag(url, timeout=None, headers=None):
+        if "gebruiksdoel=" in url:
+            web5.calls.append(url)
+            raise TimeoutError("nep")
+        return orig5(url, timeout=timeout, headers=headers)
+    c5: dict = {}
+    uit5 = v.verrijk(ws, c5, cfg(), VANDAAG, http=traag, ua=UA, log=STIL)
+    ok &= check("time-out: school onbekend met een fout in de cache, BAG en erfgoed ok",
+                {x["school"]["status"] for x in uit5.values()} == {"onbekend"}
+                and all(e.get("fout") for e in c5["school"].values())
+                and {x["bag"]["status"] for x in uit5.values()} == {"ok"} == {x["erfgoed"]["status"] for x in uit5.values()})
+    # Kapot antwoord: alleen deze bron onbekend.
+    for body in KAPOT:
+        web6 = NepWeb(ws)
+        uit6 = v.verrijk(ws, {}, cfg(), VANDAAG, http=_vervang(web6, lambda u: "gebruiksdoel=" in u, body), ua=UA, log=STIL)
+        x = uit6[gid[0]]
+        if x["school"]["status"] == "ok" and x["school"]["data"]["aantal"] == 0:
+            continue                                  # een lijst zonder bruikbare features: niets gevonden
+        ok &= check(f"kapot antwoord {body[:30]!r}: school onbekend, de rest ok",
+                    x["school"]["status"] == "onbekend" and x["bag"]["status"] == "ok"
+                    and not any("interne fout" in str(x[b_].get("reden")) for b_ in v.BRONNEN))
+    # robots.txt verbiedt het pad: geen verzoek.
+    web7 = NepWeb(ws)
+    web7.robots["api.pdok.nl"] = (200, b"User-agent: *\nDisallow: /kadaster/bag/ogc/v2/collections/verblijfsobject\n")
+    uit7 = v.verrijk(ws, {}, cfg(bronnen={"bag": False}), VANDAAG, http=web7, ua=UA, log=STIL)
+    ok &= check("robots.txt verbiedt het pad: geen verzoek, school onbekend",
+                not any("gebruiksdoel=" in u for u in web7.calls) and {x["school"]["status"] for x in uit7.values()} == {"onbekend"})
+    # Uit: geen verzoek.
+    web8 = NepWeb(ws)
+    uit8 = v.verrijk(ws, {}, cfg(bronnen={"school": False}), VANDAAG, http=web8, ua=UA, log=STIL)
+    ok &= check("schakelaar school uit: status uit, geen verzoek",
+                {x["school"]["status"] for x in uit8.values()} == {"uit"} and not any("gebruiksdoel=" in u for u in web8.calls))
+    return ok
+
+
 def main() -> int:
     resultaten = [test_parsers(), test_nieuwe_parsers(), test_nieuwe_bronnen_run(), test_geen_bevolkingsveld(), test_gray_index(), test_volledige_run(), test_bron_faalt(), test_weigering(),
                   test_fout_opnieuw(), test_allowlist(), test_budget(), test_budget_per_woning(), test_kea_gecombineerd(),
                   test_leefbaarometer_kapot(), test_onverwachte_vormen(), test_uit(), test_signalen(), test_robots(), test_robots_een_dag(),
-                  test_log(), test_bag_matching(), test_vorm(), test_ua(), test_een_bron(), test_doorverwijzing(), test_geocode(), test_geocode_gedeelde_stand()]
+                  test_log(), test_bag_matching(), test_vorm(), test_ua(), test_een_bron(), test_doorverwijzing(), test_geocode(), test_geocode_gedeelde_stand(),
+                  test_school()]
     print()
     if all(resultaten):
         print("Alle tests geslaagd.")

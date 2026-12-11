@@ -1,0 +1,14 @@
+{
+ "type": "FeatureCollection",
+ "timeStamp": "2026-12-11T22:33:48Z",
+ "numberReturned": 0,
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/kadaster/bag/ogc/v2/collections/verblijfsobject/items?bbox=4.316076%2C52.083203%2C4.321924%2C52.086797&f=json&gebruiksdoel=%2Aonderwijsfunctie%2A&limit=100"
+  }
+ ],
+ "features": []
+}
