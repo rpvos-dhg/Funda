@@ -1263,6 +1263,134 @@ def test_erfpacht_ontkenning() -> bool:
     return ok
 
 
+# Herkenning van erfpacht (dec 2026): kenmerken zoals funda ze geeft en FICTIEVE advertentiezinnen in de vormen
+# die in Den Haag voorkomen. Een canon alleen met bedrag en periode bij 'erfpacht' of 'canon'; bij twijfel geen canon.
+_E_ERF = {"Eigendomssituatie": "Gemeentelijk eigendom belast met erfpacht"}
+_E_EEUW = {"Eigendomssituatie": "Gemeentelijk eigendom belast met eeuwigdurende erfpacht"}
+_E_VOL = {"Eigendomssituatie": "Volle eigendom"}
+ERFPACHT_HERKENNING = [   # (kenmerken, tekst, (status, canon_jaar, eind))
+    # Kenmerken zoals funda ze geeft.
+    (_E_VOL, "", ("eigen", None, None)),
+    (_E_EEUW, "", ("eeuwig_canon", None, None)),
+    (dict(_E_EEUW, Lasten="Afgekocht"), "", ("eeuwig_afgekocht", None, None)),
+    (dict(_E_EEUW, Lasten="€ 642 per jaar"), "", ("eeuwig_canon", 642, None)),
+    (dict(_E_EEUW, Lasten="€ 642,00 per jaar"), "", ("eeuwig_canon", 642, None)),
+    (dict(_E_ERF, Lasten="€ 54 per maand"), "", ("erfpacht_onduidelijk", 648, None)),
+    (dict(_E_ERF, Lasten="Afgekocht tot 31-12-2071"), "", ("afgekocht_tot", None, 2071)),
+    (dict(_E_ERF, Lasten="Eeuwigdurend afgekocht"), "", ("eeuwig_afgekocht", None, None)),
+    ({"Eigendomssituatie": "Eigendom belast met erfpacht"}, "", ("erfpacht_onduidelijk", None, None)),
+    ({"Eigendomssituatie": "Gemeentelijk eigendom belast met voortdurende erfpacht", "Lasten": "€ 380 per jaar"}, "",
+     ("voortdurend", 380, None)),
+    ({"Eigendomssituatie": "Eigen grond"}, "", ("eigen", None, None)),
+    ({"Eigendomssituatie": "Onbekend"}, "", ("onbekend", None, None)),
+    ({"Eigendomssituatie": "Zie akte"}, "", ("onbekend", None, None)),
+    ({"Eigendomssituatie": "Zie akte"}, "Eeuwigdurende erfpacht, canon € 512 per jaar.", ("eeuwig_canon", 512, None)),
+    (_E_VOL, "Erfpacht, canon € 500 per jaar.", ("eigen", None, None)),
+    ({"Lasten": "Afgekocht tot 31-12-2045"}, "", ("afgekocht_tot", None, 2045)),
+    (dict(_E_EEUW, Lasten="Niet afgekocht, € 900 per jaar"), "", ("eeuwig_canon", 900, None)),
+    # Jaarlijkse canon in de tekst, in de vormen die makelaars gebruiken.
+    ({}, "Eeuwigdurende erfpacht, canon € 1.234 per jaar.", ("eeuwig_canon", 1234, None)),
+    ({}, "Erfpacht gemeente Den Haag, jaarlijkse canon € 845,-.", ("erfpacht_onduidelijk", 845, None)),
+    ({}, "Eeuwigdurende erfpacht met een canon van 431,- p.j.", ("eeuwig_canon", 431, None)),
+    ({}, "Erfpacht: € 642 per jaar.", ("erfpacht_onduidelijk", 642, None)),
+    ({}, "Erfpachtcanon bedraagt EUR 1.020 per jaar.", ("erfpacht_onduidelijk", 1020, None)),
+    ({}, "De erfpachtcanon bedraagt 760 euro per jaar.", ("erfpacht_onduidelijk", 760, None)),
+    ({}, "Eeuwigdurende erfpacht; € 1.234,56 per jaar aan canon.", ("eeuwig_canon", 1234, None)),
+    ({}, "Erfpacht (eeuwigdurend), canon € 398 per jaar, jaarlijks geïndexeerd.", ("eeuwig_canon", 398, None)),
+    ({}, "Erfpacht, maandelijkse canon € 45.", ("erfpacht_onduidelijk", 540, None)),
+    ({}, "Erfpacht, canon € 45 p.m.", ("erfpacht_onduidelijk", 540, None)),
+    ({}, "Erfpacht met een canon van € 120 per kwartaal.", ("erfpacht_onduidelijk", 480, None)),
+    ({}, "Appartementsrecht op erfpachtgrond van de gemeente, canon € 300 per jaar.", ("erfpacht_onduidelijk", 300, None)),
+    ({}, "Voortdurende erfpacht (AB 1986), canon € 612 per jaar, canonherziening per 2033.", ("voortdurend", 612, None)),
+    # Een bedrag zonder periode, of een eenmalige afkoopsom, is geen canon.
+    ({}, "Erfpacht, de canon bedraagt € 700.", ("erfpacht_onduidelijk", None, None)),
+    ({}, "Eeuwigdurende erfpacht. De canon kan worden afgekocht voor € 28.500.", ("eeuwig_canon", None, None)),
+    ({}, "Erfpacht; afkoopsom canon € 32.000 eenmalig.", ("erfpacht_onduidelijk", None, None)),
+    ({}, "Eeuwigdurende erfpacht, canon € 38.000 per jaar.", ("eeuwig_canon", None, None)),   # onwaarschijnlijk
+    # Canon in de VvE-bijdrage: niet nog een keer rekenen.
+    ({}, "Erfpacht; de canon van € 300 per jaar zit in de servicekosten.", ("erfpacht_onduidelijk", None, None)),
+    ({}, "Eeuwigdurende erfpacht. Servicekosten € 180 per maand inclusief erfpachtcanon.", ("eeuwig_canon", None, None)),
+    ({}, "Eeuwigdurende erfpacht, VvE-bijdrage € 150 per maand.", ("eeuwig_canon", None, None)),
+    # Een canon die pas later ingaat.
+    ({}, "Erfpacht afgekocht tot 2045, daarna canon van circa € 1.100 per jaar.", ("afgekocht_tot", None, 2045)),
+    ({}, "Erfpacht; vanaf 1 januari 2030 bedraagt de canon € 950 per jaar.", ("erfpacht_onduidelijk", None, None)),
+    # Afkoop.
+    ({}, "De erfpacht is eeuwigdurend afgekocht.", ("eeuwig_afgekocht", None, None)),
+    ({}, "Erfpacht (eeuwigdurend afgekocht).", ("eeuwig_afgekocht", None, None)),
+    ({}, "De erfpachtcanon is afgekocht.", ("afgekocht_looptijd_onbekend", None, None)),
+    ({}, "Erfpacht, canon afgekocht tot 2045.", ("afgekocht_tot", None, 2045)),
+    ({}, "Eeuwigdurende erfpacht, canon afgekocht t/m 2058.", ("afgekocht_tot", None, 2058)),
+    ({}, "Eeuwigdurende erfpacht, de canon is tot 2050 afgekocht.", ("afgekocht_tot", None, 2050)),
+    ({}, "Eeuwigdurende erfpacht, canon tot 1 januari 2061 vooruit betaald.", ("afgekocht_tot", None, 2061)),
+    ({}, "De canon is afgekocht tot 31-12-2045.", ("afgekocht_tot", None, 2045)),
+    ({}, "Eeuwigdurende erfpacht, niet eeuwigdurend afgekocht; canon € 520 per jaar.", ("eeuwig_canon", 520, None)),
+    ({}, "Erfpacht nog niet afgekocht, canon € 410 per jaar.", ("erfpacht_onduidelijk", 410, None)),
+    ({}, "Eeuwigdurende erfpacht, canon € 500 per jaar. Het onderhoudscontract van de lift is afgekocht.",
+     ("eeuwig_canon", 500, None)),
+    ({}, "Erfpacht, canon € 980 per jaar. Afkopen is mogelijk.", ("erfpacht_onduidelijk", 980, None)),
+    # Eigen grond en ontkenningen.
+    ({}, "Het appartement is in volle eigendom.", ("eigen", None, None)),
+    ({}, "Eigen grond, geen erfpacht.", ("eigen", None, None)),
+    ({}, "Erfpacht: n.v.t.", ("eigen", None, None)),
+    ({}, "Geen erfpachtcanon, de grond is eigendom van de VvE.", ("eigen", None, None)),
+    ({}, "Dit appartement staat niet op erfpachtgrond.", ("eigen", None, None)),
+    ({}, "Geen volle eigendom: eeuwigdurende erfpacht, canon € 700 per jaar.", ("eeuwig_canon", 700, None)),
+    # Tekst over de buren of het complex ernaast.
+    ({}, "Het naastgelegen kantoorpand staat op erfpacht; dit appartement op eigen grond.", ("eigen", None, None)),
+    ({}, "Het buurpand staat op erfpacht.", ("onbekend", None, None)),
+    # Overig.
+    ({}, "Tijdelijke erfpacht, het recht eindigt in 2068; canon € 600 per jaar.", ("erfpacht_onduidelijk", 600, None)),
+    ({}, "Eigendom belast met recht van opstal.", ("onbekend", None, None)),
+    ({}, "Lichte woonkamer met open keuken.", ("onbekend", None, None)),
+    ({}, "Erfpacht. Afgekocht tot 2049.", ("afgekocht_tot", None, 2049)),
+    ({}, "Eeuwigdurende erfpacht, canon bedraagt ca. € 480 per jaar.", ("eeuwig_canon", 480, None)),
+]
+
+
+def test_erfpacht_herkenning() -> bool:
+    print(f"test: erfpacht herkennen ({len(ERFPACHT_HERKENNING)} gevallen: kenmerken, canonvormen, afkoop, ontkenning, buren)")
+    ok = True
+    fout = []
+    for ch, zin, v in ERFPACHT_HERKENNING:
+        i = fb.erfpacht(ch, zin)
+        if (i["status"], i["canon_jaar"], i["eind"]) != v:
+            fout.append((ch, zin, i))
+    ok &= check(f"{len(ERFPACHT_HERKENNING) - len(fout)}/{len(ERFPACHT_HERKENNING)} gevallen goed",
+                len(ERFPACHT_HERKENNING) >= 50 and not fout, str(fout[:3]))
+
+    # Door het hele model: een canon in de servicekosten telt niet dubbel, een gelezen canon staat in het item.
+    fx = _fixture()
+    profiel = fx["meta"]["profiel"]
+    cfg = fb.laad_config(dict(profiel, beoordeling={"max_woonlasten_netto": GRENS_FICTIEF}))
+    w = next(x for x in fx["woningen"] if x["fixture"]["id"] == "w02")
+    d, details, routes, twijfel = invoer(w, fx)
+    ch = {k: v for k, v in (d.get("characteristics") or {}).items() if k not in ("Eigendomssituatie", "Lasten")}
+
+    def met(tekst: str) -> dict:
+        dd = dict(d, characteristics=ch, description=tekst)
+        return fb.beoordeel(dd, dd, routes, twijfel, profiel, cfg, _verrijking("w02"), vandaag=VANDAAG)
+
+    def erf_item(b: dict) -> dict:
+        return next((i for k in ("let_op", "pluspunten", "onbekend", "info") for i in b.get(k) or []
+                     if i.get("onderdeel") == "erfpacht"), {})
+    b = met("Erfpacht; de canon van € 300 per jaar zit in de servicekosten.")
+    ok &= check("canon in de servicekosten: geen canon in de woonlasten",
+                not b["financiering"]["opbouw"].get("canon_maand"), str(b["financiering"]["opbouw"].get("canon_maand")))
+    b = met("Erfpacht gemeente Den Haag, jaarlijkse canon € 840,-.")
+    item = erf_item(b)
+    ok &= check("canon zonder verdere voorwaarden: € 70 per maand, bedrag in het item",
+                round(b["financiering"]["opbouw"].get("canon_maand") or 0) == 70 and "€ 840" in str(item.get("waarde")),
+                str(item))
+    b = met("De erfpachtcanon is afgekocht.")
+    item = erf_item(b)
+    ok &= check("afgekocht zonder einddatum: benoemd, met een vraag", "einddatum onbekend" in str(item.get("waarde"))
+                and item.get("vraag"), str(item))
+    b = met("Lichte woonkamer met open keuken.")
+    item = erf_item(b)
+    ok &= check("niets vermeld: onbekend, geen minpunt", item.get("punten") == 0, str(item))
+    return ok
+
+
 def test_sortering() -> bool:
     print("test: sortering (geen vraagprijs, poort, twijfel, -score)")
     ok = True
@@ -2050,7 +2178,7 @@ def main() -> int:
         return 0
     resultaten = [test_leentoets(), test_kosten_koper_en_koopsom(), test_scenarios(), test_scenario_regels(),
                   test_geen_scenarionamen(), test_rente(), test_poort(),
-                  test_harde_eisen(), test_score(), test_parsers(), test_ontkenningen(), test_vve_grens(), test_leefbaarometer_afronding(), test_erfpacht_fixronde(), test_erfpacht_ontkenning(), test_sortering(), test_contract(),
+                  test_harde_eisen(), test_score(), test_parsers(), test_ontkenningen(), test_vve_grens(), test_leefbaarometer_afronding(), test_erfpacht_fixronde(), test_erfpacht_ontkenning(), test_erfpacht_herkenning(), test_sortering(), test_contract(),
                   test_geen_bevolkingskenmerken(), test_verrijking_vormen(), test_rommelige_invoer(), test_fixture_verwachting(),
                   test_log_kenmerk_labels(), test_log_kenmerk_waarden(), test_kansen_en_info(), test_omgeving_items(), test_eerder_zonder_prijs(),
                   test_schuin_dak(), test_label_aanname(), test_binnenklimaat(), test_buurtnaam(), test_import_zonder_personal()]
