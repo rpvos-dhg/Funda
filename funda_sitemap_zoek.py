@@ -24,6 +24,12 @@ scripts/funda_sitemap_validatie.py; runs 42260153909, 42261516145, 42262032618):
   versie. Dagelijks verversen is dus vermoed (één dag gemeten). Reken op
   ongeveer een dag vertraging voor nieuw aanbod.
 
+Nieuwbouw gaat bewust niet mee (meting 11 dec 2026, testdata/sitemap_nieuwbouw/
+meting.json): de nieuwbouw-sitemap noemt alleen projecten (2.088, geen woningtype
+of bouwnummer; Den Haag 40, Voorburg 2) en het detail-endpoint geeft voor een
+project 204 zonder inhoud. Een project is dus geen woning (`WONING_URL` vraagt
+/detail/koop/), en een detail-call ernaar zou als storing meetellen voor DICHT_NA.
+
 De aanpak: de sitemaps leveren alleen URL + lastmod. Alles daarbuiten (prijs,
 oppervlak, buurt, status, coördinaten) komt van het detail-endpoint, dat vanaf
 Actions wél werkt. Dat maakt detail-calls het dure deel, daarom:
