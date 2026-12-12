@@ -978,13 +978,76 @@ def test_nieuwbouw_niet_mee() -> bool:
     return ok
 
 
+def test_buurt_m2_prijzen() -> bool:
+    """Vraagprijs per m2 per buurt uit de sitemapcache: mediaan, minimum, terugval naar de stad, de woning zelf
+    niet, rommel, prijs op aanvraag, verkocht en heel oude elementen eruit. FICTIEF: steden, buurten en id's."""
+    print("test: vraagprijs per m2 per buurt uit de sitemapcache")
+    import funda_sitemap_zoek as fs
+    ok = True
+
+    def el(i, prijs, m2=50, buurt="Testbuurt Noord", stad="Teststad", lastmod="2026-11-01", **extra):
+        return str(i), {"lastmod": lastmod, "velden": {"price": prijs, "living_area": m2, "city": stad,
+                                                      "neighbourhood": buurt, "status": "available", **extra}}
+
+    woningen = dict([
+        # Buurt Noord: per m2 4000, 4200, 4400, 4600, 5000, 6000 (zes geldige).
+        el(9000001, 200_000), el(9000002, 210_000), el(9000003, 220_000), el(9000004, 230_000),
+        el(9000005, 250_000), el(9000006, 300_000),
+        # Rommel, prijs op aanvraag, verkocht, ingetrokken: tellen niet mee.
+        el(9000010, None), el(9000011, 0), el(9000012, 200_000, m2=10), el(9000013, 200_000, m2=900),
+        el(9000014, 25_000), el(9000015, 2_000_000), el(9000016, 200_000, status="sold"),
+        el(9000017, 200_000, status_kenmerk="Verkocht onder voorbehoud"),
+        el(9000018, 200_000, status_kenmerk="Ingetrokken"), el(9000019, "250000"),
+        el(9000020, 200_000, lastmod="2025-06-01"),                        # ouder dan een jaar
+        el(9000021, 200_000, house_type="Eengezinswoning"),                # geen appartement
+        # Onder bod telt wel mee: dat is nog een vraagprijs van deze markt.
+        el(9000022, 240_000, status_kenmerk="Onder bod"),
+        # Buurt Zuid: maar drie woningen, dus de stad.
+        el(9000030, 300_000, buurt="Testbuurt Zuid"), el(9000031, 310_000, buurt="Testbuurt Zuid"),
+        el(9000032, 320_000, buurt="Testbuurt Zuid"),
+        # Een andere stad met maar twee woningen.
+        el(9000040, 200_000, stad="Andere Teststad"), el(9000041, 200_000, stad="Andere Teststad"),
+    ])
+    p = fs.BuurtM2Prijzen(woningen, NU, ander_type=lambda v: "eengezins" in str(v.get("house_type") or "").lower())
+    ok &= check("meegeteld: 7 in Noord, 3 in Zuid, 2 in de andere stad", p.meegeteld == 12, str(p.meegeteld))
+    ok &= check("één buurt met genoeg woningen", p.buurten_genoeg() == 1, str(p.buurten_genoeg()))
+    ok &= check("m2_prijs: prijs op aanvraag, tekst en verkocht geven None",
+                [fs.m2_prijs(woningen[i]["velden"]) for i in ("9000010", "9000011", "9000016", "9000019")]
+                == [None] * 4)
+
+    buiten = {"tiny_id": 9000099, "city": "Teststad", "neighbourhood": "Testbuurt Noord"}
+    r = p.voor(buiten)
+    # Noord: 4000, 4200, 4400, 4600, 4800 (onder bod), 5000, 6000 -> mediaan 4600, 7 woningen.
+    ok &= check("buurt: mediaan, aantal, niveau en bron",
+                r == {"avg_asking_price_per_m2": 4600, "aantal": 7, "niveau": "buurt", "bron": fs.M2_PRIJS_BRON}, str(r))
+    zelf = p.voor({"tiny_id": "9000006", "city": "teststad", "neighbourhood": " testbuurt  noord"})
+    # Zonder 6000: 4000, 4200, 4400, 4600, 4800, 5000 -> (4400 + 4600) / 2 = 4500.
+    ok &= check("de woning zelf telt niet mee (ook naam in andere schrijfwijze)",
+                zelf and zelf["avg_asking_price_per_m2"] == 4500 and zelf["aantal"] == 6, str(zelf))
+    via_url = p.voor({"detail_url": "https://www.funda.nl/detail/koop/teststad/appartement-x/9000006/",
+                      "city": "Teststad", "neighbourhood": "Testbuurt Noord"})
+    ok &= check("ook herkend aan de detail-URL", via_url == zelf, str(via_url))
+    zuid = p.voor({"tiny_id": 9000098, "city": "Teststad", "neighbourhood": "Testbuurt Zuid"})
+    # Stad: Noord (7) plus Zuid 6000, 6200, 6400 -> 10 woningen, mediaan (4800 + 5000) / 2 = 4900.
+    ok &= check("te weinig in de buurt: de stad, en dat staat erbij",
+                zuid and zuid["niveau"] == "stad" and zuid["aantal"] == 10 and zuid["avg_asking_price_per_m2"] == 4900,
+                str(zuid))
+    ok &= check("geen buurt bekend: de stad", (p.voor({"city": "Teststad"}) or {}).get("niveau") == "stad")
+    ok &= check("te weinig in de stad: onbekend (None)",
+                p.voor({"city": "Andere Teststad", "neighbourhood": "Testbuurt Noord"}) is None)
+    ok &= check("geen stad of lege cache: onbekend", p.voor({}) is None
+                and fs.BuurtM2Prijzen({}, NU).voor(buiten) is None
+                and fs.BuurtM2Prijzen({"x": "kapot", "y": {"velden": None}}, NU).meegeteld == 0)
+    return ok
+
+
 def main() -> int:
     resultaten = [
         test_ontleden(), test_kandidaten(), test_doelmarkt(), test_dropin(),
         test_cache(), test_zonder_prijs(), test_budget(), test_fouten(), test_gzip(),
         test_index_cache(), test_straal_in_cache(), test_pool_oordeel(), test_meting(),
         test_detail_dicht(), test_detail_halverwege(), test_steden(), test_leeftijd(), test_log_tekst(),
-        test_nieuwbouw_niet_mee(),
+        test_nieuwbouw_niet_mee(), test_buurt_m2_prijzen(),
     ]
     print()
     if all(resultaten):

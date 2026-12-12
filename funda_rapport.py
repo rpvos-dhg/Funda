@@ -2,7 +2,7 @@
 Rapport-module voor funda_zoek.py: het woningrapport (markdown, HTML en de versleutelde PWA).
 
 Per woning, in deze volgorde:
-1. detail-call en de pyfunda-verrijking (prijshistorie, buurtcijfer, makelaar), gecacht;
+1. detail-call en de pyfunda-verrijking (prijshistorie, makelaar), gecacht, plus de eigen m2-prijs van de buurt;
 2. de reisafstand naar werk (routes), want die telt mee in de score;
 3. een voorlopige beoordeling uit funda_beoordeling (poort, score, uitleg);
 4. de verrijking uit open bronnen (funda_verrijking: BAG, Klimaateffectatlas, RIVM-geluid,
@@ -269,7 +269,8 @@ def fetch_with_cache(cache: dict, section: str, key: str, max_age_days: int, fet
 
 
 def verrijk_woning(f, d: dict, listing_obj, cache: dict) -> dict:
-    """Prijshistorie, buurtcijfer en makelaar uit pyfunda v2.9, gecacht. Een fout is nooit fataal.
+    """Prijshistorie en makelaar uit pyfunda v2.9 (gecacht), plus de eigen m2-prijs van de buurt uit
+    d["_m2_buurt"]. Een fout is nooit fataal.
 
     Geeft alleen de ruwe velden die funda_beoordeling en funda_ui lezen; het model rekent zelf
     (prijshistorie(), de markt en de makelaar in beoordeel())."""
@@ -289,10 +290,10 @@ def verrijk_woning(f, d: dict, listing_obj, cache: dict) -> dict:
                                    lambda: f.get_price_history(listing_obj if listing_obj is not None else url))
 
     # Funda's buurtcijfers (market insights) worden niet meer opgehaald (besluit eigenaar, 11 dec 2026):
-    # die host heeft Disallow: / in robots.txt en valt buiten het besluit voor de detail-host. Het
-    # model vergelijkt daardoor niet meer met de vraagprijs per m2 in de buurt; de gemiddelde WOZ van
-    # het CBS staat in "Buurt en omgeving".
-    markt = None
+    # die host heeft Disallow: / in robots.txt. De vergelijking met de buurt komt nu uit eigen berekening:
+    # funda_zoek.zet_m2_buurtprijs() zet d["_m2_buurt"], de mediaan van de vraagprijs per m2 uit de
+    # sitemapcache (funda_sitemap_zoek.BuurtM2Prijzen). Zonder sitemaproute is die None: onbekend.
+    markt = d.get("_m2_buurt") if isinstance(d.get("_m2_buurt"), dict) else None
 
     # Alleen naam en reviews van de makelaar. Zijn aanbod (get_broker_listings) wordt niet
     # opgehaald: een extra verzoek naar funda voor velden die niemand leest.
@@ -320,9 +321,13 @@ def verrijk_woning(f, d: dict, listing_obj, cache: dict) -> dict:
                      for x in (makelaar.get("info"), makelaar.get("reviews")))
     gem_m2 = _getal((markt or {}).get("avg_asking_price_per_m2"))
     n_reviews = _getal(reviews.get("number_of_reviews"))
+    # De markt: de mediaan, met het aantal woningen, het niveau (buurt of stad) en de bron erbij.
+    markt_uit = {"avg_asking_price_per_m2": int(gem_m2) if gem_m2 else None}
+    if gem_m2:
+        markt_uit.update({k: markt[k] for k in ("aantal", "niveau", "bron") if markt.get(k) is not None})
     return {
         "price_history": {"changes": changes if isinstance(changes, list) else []},
-        "market": {"avg_asking_price_per_m2": int(gem_m2) if gem_m2 else None},
+        "market": markt_uit,
         "broker": {"name": info.get("name"), "review_average": _getal(reviews.get("average")),
                    "review_count": int(n_reviews) if n_reviews is not None else None},
     }

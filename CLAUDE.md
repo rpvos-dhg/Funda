@@ -198,9 +198,9 @@ aangeroepen; het besluit geldt alleen voor de detail-host.
 woning. `Highlights` is een samenvatting door een taalmodel van dezelfde tekst:
 niet gebruiken. **Market insights (funda's buurtcijfers) wordt niet meer
 opgehaald** (besluit eigenaar, 11 dec 2026): die host heeft ook `Disallow: /` en
-valt buiten het besluit hierboven. Het model vergelijkt daardoor niet meer met
-de vraagprijs per m2 in de buurt; de gemiddelde WOZ van het CBS staat in "Buurt
-en omgeving". De oude cachesectie `market_insights` gaat bij laden weg.
+valt buiten het besluit hierboven. De vergelijking met de vraagprijs per m2 in
+de buurt komt nu uit eigen berekening op de sitemapcache (6, 7), zonder extra
+verzoek. De oude cachesectie `market_insights` gaat bij laden weg.
 
 ## 6. Zoeken, filters en pool
 
@@ -253,6 +253,16 @@ en omgeving". De oude cachesectie `market_insights` gaat bij laden weg.
   (`is_twijfelstad()`), onderaan. Test: `test_stadfilter`.
 - **Twijfel** (`twijfel_redenen`, `d["_twijfel"]`): de woning blijft staan,
   onderaan in zijn groep.
+- **Vraagprijs per m2 per buurt** (`BuurtM2Prijzen` in `funda_sitemap_zoek.py`,
+  aangeroepen door `zet_m2_buurtprijs()` na het zoeken en vóór het rapport):
+  mediaan uit `funda_sitemap_cache.json`, geen verzoek. Telt mee: prijs boven 0,
+  woonoppervlak 15 tot 400 m2, 1.000 tot 20.000 per m2, lastmod hooguit een jaar
+  oud, geen huis (`is_geen_appartement`), niet verkocht (ook niet onder
+  voorbehoud) of ingetrokken; onder bod en onder optie wel (nog een vraagprijs).
+  De woning zelf niet. Minder dan 5 (`M2_MIN_WONINGEN`) in de buurt = de stad,
+  ook daar minder = onbekend. Zonder sitemaproute of cache: onbekend. Log: één
+  regel met alleen aantallen. Tests: `test_funda_sitemap.py::test_buurt_m2_prijzen`,
+  `test_funda_zoek.py::test_m2_buurtprijs`.
 - **Pool** (`controleer_pool`): haalt elke run de getrackte woningen (laatst
   gezien binnen `pool_dagen`, 120) die niet binnenkwamen opnieuw op.
   - Verkocht, ingetrokken of 3 keer niet op te halen = `weg`. Onder bod of
@@ -304,6 +314,12 @@ en omgeving". De oude cachesectie `market_insights` gaat bij laden weg.
   geen woonlasten, altijd achteraan, geen prijs 0 in de tracking. **Nooit
   rekenen met prijs 0** (gaf "Past" en de hoogste score). Tests:
   `test_prijs_onbekend`, `test_prijs_onbekend_rapport`.
+- **Prijs per m2 tegenover de buurt** (onderdeel `markt`): de eigen mediaan
+  van de vraagprijs per m2 (6), met aantal en niveau (buurt of stad) in de
+  uitleg; geen transactieprijs en geen WOZ. 10% of meer eronder = +0,5 (niet bij
+  een kluswoning of slecht label), 10% of meer erboven = -0,5, ertussen of
+  onbekend geen item. Bron "eigen berekening uit funda's aanbod". Test:
+  `test_markt_eigen`.
 - **Eerder zonder prijs:** informatief item, 0 punten, uit de eigen waarneming
   in de sitemapcache (`_zonder_prijs_gezien`) of funda's prijshistorie. Geen
   datum bekend = "datum onbekend" (`ZONDER_PRIJS_ONBEKEND`); verzin er geen.

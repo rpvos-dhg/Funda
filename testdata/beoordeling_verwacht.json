@@ -152,11 +152,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "29% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 29% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "energielabel",
@@ -513,11 +513,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "16% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 16% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "erfpacht",
@@ -1971,11 +1971,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "15% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 15% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "supermarkt",
@@ -2390,11 +2390,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "12% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 12% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "fundering",
@@ -3112,11 +3112,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "19% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 19% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "fundering",
@@ -3463,11 +3463,11 @@
       "oordeel": "goed",
       "label": "Prijs per m²",
       "waarde": "11% onder de buurt",
-      "bron": "funda-buurtcijfer",
+      "bron": "eigen berekening uit funda's aanbod",
       "punten": 0.5,
       "kort": "m²-prijs 11% onder buurt",
       "vraag": null,
-      "uitleg": "Vergeleken met alle te koop staande woningen in de buurt."
+      "uitleg": "Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop staan in de buurt (12 woningen), deze woning niet meegeteld. Een vraagprijs, geen transactieprijs en geen WOZ."
      },
      {
       "onderdeel": "energielabel",

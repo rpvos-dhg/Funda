@@ -61,7 +61,8 @@ characteristics, is_auction, is_fixer_upper, is_monument, has_balcony, has_roof_
 has_garden, has_parking_on_site, has_parking_enclosed, open_house.
 Uit d alleen: _track (eigen tracking: gedaald, drop_bedrag, eerdere_prijs, dagen),
 _enrichment (price_history met changes of een lijst, market met
-avg_asking_price_per_m2, broker met name, review_average, review_count), _twijfel
+avg_asking_price_per_m2, aantal, niveau en bron: de eigen mediaan van de buurt of stad uit de
+sitemapcache; broker met name, review_average, review_count), _twijfel
 (als twijfel None is) en _zonder_prijs_gezien (JJJJ-MM-DD uit de sitemapcache: de woning
 stond eerder zonder vraagprijs te koop; "onbekend" als de dag niet is bijgehouden).
 routes: [{"label", "km", "soort": "weg"|"schatting"}]. twijfel: korte zinnen uit
@@ -2824,18 +2825,32 @@ def _items_staat(w: dict, ch: dict, signalen: list[tuple], m2: int, bj_bag, bj_f
     return uit
 
 
-def _items_markt(prijs, m2: int, gem, verklaard: bool, dr: dict) -> list[dict]:
-    """Prijs per m² tegenover de buurt. verklaard: de lage prijs komt al door de staat of het label."""
-    if not (prijs and isinstance(gem, (int, float)) and gem > 0 and m2):
+def _items_markt(prijs, m2: int, markt: dict, verklaard: bool, dr: dict) -> list[dict]:
+    """Prijs per m² tegenover de buurt (of de stad). verklaard: de lage prijs komt al door de staat of het label.
+
+    markt: {"avg_asking_price_per_m2", "aantal", "niveau", "bron"} uit funda_rapport.verrijk_woning: de
+    mediaan van de vraagprijs per m² van wat nu te koop staat, eigen berekening uit de sitemapcache
+    (funda_sitemap_zoek.BuurtM2Prijzen). Funda's buurtcijfers worden niet meer opgehaald (11 dec 2026).
+    Geen waarde = geen item (onbekend is geen minpunt). Binnen markt_afwijking_pct ook geen item."""
+    gem = markt.get("avg_asking_price_per_m2")
+    if not (prijs and _is_getal(gem) and gem > 0 and m2):
         return []
     diff = (prijs / m2 - gem) / gem * 100
     onder = diff <= -dr["markt_afwijking_pct"] and not verklaard
     if not onder and diff < dr["markt_afwijking_pct"]:
         return []
+    stad = markt.get("niveau") == "stad"
+    gebied = "de stad" if stad else "de buurt"
     tekst = f"{nl(abs(diff), 0)}% onder" if onder else f"{nl(diff, 0)}% boven"
-    return [_item("markt", "goed" if onder else "let_op", "Prijs per m²", f"{tekst} de buurt", "funda-buurtcijfer",
-                  0.5 if onder else -0.5, kort=f"m²-prijs {tekst} buurt",
-                  uitleg="Vergeleken met alle te koop staande woningen in de buurt.")]
+    n = markt.get("aantal")
+    aantal = f" ({n} woningen)" if _is_getal(n) and n > 0 else ""
+    waar = "in de hele stad, omdat de buurt te weinig woningen heeft of onbekend is" if stad else "in de buurt"
+    return [_item("markt", "goed" if onder else "let_op", "Prijs per m²", f"{tekst} {gebied}",
+                  markt.get("bron") or "eigen berekening uit funda's aanbod",
+                  0.5 if onder else -0.5, kort=f"m²-prijs {tekst} {'stad' if stad else 'buurt'}",
+                  uitleg=(f"Vergeleken met de mediaan van de vraagprijs per m² van appartementen die nu te koop "
+                          f"staan {waar}{aantal}, deze woning niet meegeteld. Een vraagprijs, geen "
+                          f"transactieprijs en geen WOZ."))]
 
 
 def _items_info(w: dict, woz: dict | None, makelaar: dict) -> list[dict]:
@@ -2934,7 +2949,7 @@ def beoordeel(d: dict, details: dict | None, routes: list | None, twijfel: list 
         # Alleen als er nu wel een prijs is; nooit rekenen met prijs 0.
         *(_items_zonder_prijs(d.get("_zonder_prijs_gezien"), hist) if prijs else []),
         *_items_staat(w, ch, signalen, m2, bj_bag, bj_funda, dr),
-        *_items_markt(prijs, m2, _blok(enr, "market").get("avg_asking_price_per_m2"), verklaard, dr),
+        *_items_markt(prijs, m2, _blok(enr, "market"), verklaard, dr),
         # Parkeren heeft standaard gewicht 0: zichtbaar, telt niet mee.
         *([_item("parkeren", "goed", "Parkeerplek", "eigen plek", "funda", 0.5, kort="eigen parkeerplek")]
           if w.get("has_parking_on_site") or w.get("has_parking_enclosed") else []),
