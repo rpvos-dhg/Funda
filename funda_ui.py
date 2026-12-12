@@ -92,7 +92,7 @@ BRON_TEKST = {
     "kenmerken": "advertentie", "kenmerken en tekst": "advertentie", "advertentietekst": "tekst van de advertentie",
     "niet vermeld": "staat niet in de advertentie", "berekening": "zelf berekend",
     "berekening, kosten koper ≈": "zelf berekend, kosten koper geschat", "aanname": "aanname van dit rapport",
-    "route": "fietsroute over de weg", "funda-buurtcijfer": "buurtcijfer van funda",
+    "route": "fietsroute over de weg",
     "funda prijshistorie": "prijshistorie op funda", "eigen tracking": "bijgehouden door dit rapport",
     "eigen waarneming": "eerder gezien door dit rapport", "jouw lijst": "je eigen lijst", "BAG": "Kadaster (BAG)",
     "RCE": "Rijksdienst voor het Cultureel Erfgoed", "Leefbaarometer 3.0": "Leefbaarometer",

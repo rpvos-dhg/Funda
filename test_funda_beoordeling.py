@@ -135,7 +135,11 @@ def invoer(w: dict, fx: dict) -> tuple:
     rev = mk.get("reviews") if isinstance(mk.get("reviews"), dict) and "_fout" not in mk.get("reviews", {}) else {}
     d["_enrichment"] = {
         "price_history": {"changes": w["price_history"] if isinstance(w["price_history"], list) else []},
-        "market": {"avg_asking_price_per_m2": markt.get("avg_asking_price_per_m2"), "insights": markt},
+        # Zoals funda_rapport.verrijk_woning hem vult: de eigen mediaan uit de sitemapcache, met aantal,
+        # niveau en bron. "insights" blijft om te laten zien dat de rest van een bron nooit in de uitvoer komt.
+        "market": {"avg_asking_price_per_m2": markt.get("avg_asking_price_per_m2"), "aantal": markt.get("aantal", 12),
+                   "niveau": markt.get("niveau", "buurt"), "bron": "eigen berekening uit funda's aanbod",
+                   "insights": markt},
         "broker": {"name": (mk.get("info") or {}).get("name"), "review_average": rev.get("average"),
                    "review_count": rev.get("number_of_reviews")},
     }
@@ -2641,6 +2645,48 @@ def test_supermarkt() -> bool:
     return ok
 
 
+def test_markt_eigen() -> bool:
+    """Prijs per m² tegenover de buurt, uit de eigen mediaan (funda_sitemap_zoek.BuurtM2Prijzen): boven, onder,
+    de stad als terugval, onbekend. De punten zijn die van voor 11 dec 2026: +0,5 en -0,5 vanaf 10%."""
+    print("test: prijs per m² tegenover de eigen mediaan van de buurt")
+    ok = True
+    profiel = {"bruto_jaar": 62000, "eigen_inleg": 10000, "leeftijd": 30}
+    cfg = fb.laad_config(profiel)
+    bron = "eigen berekening uit funda's aanbod"
+
+    def markt(markt_blok, prijs=240000, m2=60, **extra) -> list[dict]:
+        d = _minimaal(price=prijs, living_area=m2, **extra)   # 4000 per m²
+        d["_enrichment"] = {"market": markt_blok}
+        b = fb.beoordeel(d, None, [], [], profiel, cfg, None, vandaag=VANDAAG)
+        return [i for i in b["pluspunten"] + b["let_op"] + b["onbekend"] if i["onderdeel"] == "markt"]
+
+    def blok(gem, niveau="buurt", aantal=9):
+        return {"avg_asking_price_per_m2": gem, "aantal": aantal, "niveau": niveau, "bron": bron}
+
+    onder = markt(blok(5000))
+    ok &= check("20% onder de buurt: goed, +0,5, met bron en aantal in de uitleg",
+                len(onder) == 1 and onder[0]["oordeel"] == "goed" and onder[0]["punten"] == 0.5
+                and onder[0]["waarde"] == "20% onder de buurt" and onder[0]["bron"] == bron
+                and "mediaan" in onder[0]["uitleg"] and "(9 woningen)" in onder[0]["uitleg"]
+                and "geen transactieprijs en geen WOZ" in onder[0]["uitleg"], str(onder))
+    boven = markt(blok(3500))
+    ok &= check("14% boven de buurt: let op, -0,5",
+                len(boven) == 1 and boven[0]["oordeel"] == "let_op" and boven[0]["punten"] == -0.5
+                and boven[0]["waarde"] == "14% boven de buurt" and boven[0]["kort"] == "m²-prijs 14% boven buurt",
+                str(boven))
+    ok &= check("binnen 10%: geen item", markt(blok(4200)) == [] and markt(blok(3700)) == [])
+    stad = markt(blok(5000, niveau="stad", aantal=140))
+    ok &= check("terugval op de stad: dat staat in waarde, kort en uitleg",
+                len(stad) == 1 and stad[0]["waarde"] == "20% onder de stad" and stad[0]["kort"] == "m²-prijs 20% onder stad"
+                and "hele stad" in stad[0]["uitleg"] and "(140 woningen)" in stad[0]["uitleg"], str(stad))
+    ok &= check("onbekend (geen waarde, geen blok, kapot): geen item en geen minpunt",
+                markt({"avg_asking_price_per_m2": None}) == [] and markt(None) == [] and markt("x") == []
+                and markt(blok(float("nan"))) == [] and markt(blok(True)) == [] and markt(blok(0)) == [])
+    ok &= check("zonder vraagprijs: geen item (nooit rekenen met prijs 0)", markt(blok(5000), prijs=None) == [])
+    ok &= check("kluswoning: lage m²-prijs is geen pluspunt", markt(blok(5000), is_fixer_upper=True) == [])
+    return ok
+
+
 def main() -> int:
     if "--schrijf-verwacht" in sys.argv:
         schrijf_verwacht()
@@ -2651,7 +2697,7 @@ def main() -> int:
                   test_geen_bevolkingskenmerken(), test_verrijking_vormen(), test_rommelige_invoer(), test_fixture_verwachting(),
                   test_log_kenmerk_labels(), test_log_kenmerk_waarden(), test_kansen_en_info(), test_omgeving_items(), test_eerder_zonder_prijs(),
                   test_schuin_dak(), test_label_aanname(), test_binnenklimaat(), test_buurtnaam(), test_import_zonder_personal(),
-                  test_school_dichtbij(), test_supermarkt()]
+                  test_school_dichtbij(), test_supermarkt(), test_markt_eigen()]
     print()
     if all(resultaten):
         print("Alle tests geslaagd.")

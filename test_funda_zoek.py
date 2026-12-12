@@ -415,6 +415,11 @@ def test_rapport_testdata() -> bool:
             d = json.loads(json.dumps(w["listing"]))
             d["_track"] = dict(w["track"])
             d["_twijfel"] = fz.twijfel_redenen(d)
+            # Zoals funda_zoek.zet_m2_buurtprijs() hem zet: de eigen mediaan uit de sitemapcache (fictief).
+            m = td["markt"].get(w["fixture"].get("markt_sleutel") or "") or {}
+            d["_m2_buurt"] = ({"avg_asking_price_per_m2": m["avg_asking_price_per_m2"], "aantal": 12,
+                               "niveau": "buurt", "bron": "eigen berekening uit funda's aanbod"}
+                              if m.get("avg_asking_price_per_m2") else None)
             uit.append(d)
         return uit
 
@@ -473,6 +478,14 @@ def test_rapport_testdata() -> bool:
                         str(sorted(kaart_foto.items())[:2]))
             ok &= check("kaarten: eerst nieuw, dan per poort, elk in die volgorde",
                         artikelen == [i for i in volgorde if i in nieuw_ids] + [i for i in volgorde if i not in nieuw_ids])
+            markt = [i for d in ws for i in d["_beoordeling"]["pluspunten"] + d["_beoordeling"]["let_op"]
+                     if i["onderdeel"] == "markt"]
+            ok &= check("prijs per m² tegenover de eigen mediaan van de buurt, met bron en aantal in het rapport",
+                        markt and all(i["bron"] == "eigen berekening uit funda's aanbod" and "(12 woningen)" in i["uitleg"]
+                                      for i in markt)
+                        and "eigen berekening uit funda" in body and "Prijs per m²" in body
+                        and all(d["_enrichment"]["market"].get("niveau") == "buurt" for d in ws if d.get("_m2_buurt")),
+                        str(len(markt)))
             ok &= check("elke woning beoordeeld (d['_beoordeling'])", all(d.get("_beoordeling", {}).get("poort") for d in ws))
             ok &= check("verrijking faalde: onbekend, geen woning minder",
                         all(d["_beoordeling"]["verrijking"]["bag"] == "onbekend" for d in ws), str(len(verzoeken)))
@@ -892,6 +905,15 @@ def test_verrijking_ruwe_velden() -> bool:
     # Funda's buurtcijfers worden niet meer opgehaald (besluit eigenaar, 11 dec 2026): altijd leeg.
     ok &= check("market: niet meer opgehaald, leeg", enr["market"] == {"avg_asking_price_per_m2": None}
                 and "market_insights" not in cache, str(enr["market"]))
+    eigen = {"avg_asking_price_per_m2": 4600, "aantal": 7, "niveau": "stad", "bron": "eigen berekening uit funda's aanbod"}
+    fr.time.sleep = lambda _s: None
+    try:
+        met = fr.verrijk_woning(Client(), dict(d, _m2_buurt=dict(eigen, extra="weg")), object(), {})
+        kapot = fr.verrijk_woning(Client(), dict(d, _m2_buurt="x"), object(), {})
+    finally:
+        fr.time.sleep = oud_slaap
+    ok &= check("market: de eigen mediaan uit d['_m2_buurt'] met aantal, niveau en bron (en niets anders)",
+                met["market"] == eigen and kapot["market"] == {"avg_asking_price_per_m2": None}, str(met["market"]))
     ok &= check("broker: naam, gemiddelde en aantal reviews",
                 enr["broker"] == {"name": "Testmakelaar", "review_average": 8.6, "review_count": 12}, str(enr["broker"]))
     ok &= check("cache price_history onder exact de oude sleutel", list(cache.get("price_history", {})) == ["7990101"],
@@ -973,6 +995,10 @@ def test_leijenburg_uitgesloten() -> bool:
     for naam in ("Leyenburg", "Leijenburg", "leijenburg"):
         ok &= check(f"{naam} uitgesloten", bool(fz.is_uitgesloten_buurt(naam)))
     ok &= check("niet meer bij de twijfelbuurten", not any("leyenburg" in b.lower() or "leijenburg" in b.lower() for b in fz.TWIJFEL_BUURTEN))
+    ok &= check("Essesteijn / Dreven uitgesloten (Voorburg), ook zonder spaties",
+                bool(fz.is_uitgesloten_buurt("Essesteijn / Dreven")) and bool(fz.is_uitgesloten_buurt("Essesteijn/Dreven")))
+    ok &= check("de andere Essesteijn-buurten niet", not any(fz.is_uitgesloten_buurt(n) for n in (
+        "Essesteijn / Gaarden", "Essesteijn / Weiden", "Essesteijn / Tuinen", "Nieuw Essesteijn / Zijdezigt")))
     return ok
 
 
@@ -1697,6 +1723,8 @@ def test_publieke_log() -> bool:
     ok &= check("Actions: geen regel per prijsband", "Band " not in log and "band " not in log)
     ok &= check("Actions: wel het totaal", "Totaal opgehaald (na dedup): " in log)
     ok &= check("Actions: mislukte detail-call zonder woning", "Detail fout voor een woning" in log)
+    ok &= check("Actions: prijs per m2 per buurt zonder sitemaproute onbekend, alleen aantallen",
+                "Prijs per m2 per buurt: geen sitemapcache (zoekmethode api); onbekend bij 3 woning(en)." in log)
 
     code, log = _publieke_run(actions=False)
     ok &= check("lokaal: geen afbreking", code is None, str(code))
@@ -2566,6 +2594,81 @@ def test_zoekroute_dicht() -> bool:
     return ok
 
 
+def test_m2_buurtprijs() -> bool:
+    """Vraagprijs per m2 per buurt na het zoeken en vóór het rapport: uit de sitemapcache, zonder extra verzoek.
+    Zonder sitemaproute of cache onbekend, zonder fout. De log noemt alleen aantallen (CLAUDE.md, sectie 11).
+    FICTIEF: steden, buurten, id's en bedragen."""
+    print("test: vraagprijs per m2 per buurt uit de sitemapcache, log alleen aantallen")
+    fz = maak_stub_funda(lambda _n: [])
+    ok = True
+
+    def el(i, prijs, buurt):
+        return str(i), {"lastmod": datetime.now().strftime("%Y-%m-%d"),
+                        "velden": {"price": prijs, "living_area": 50, "city": "Teststad", "neighbourhood": buurt,
+                                   "status": "available",
+                                   "detail_url": f"/detail/koop/teststad/appartement-testpad-{i}/{i}/"}}
+
+    cache = dict([el(9100000 + i, 200_000 + 10_000 * i, "Oosterbuurt Test") for i in range(6)]
+                 + [el(9100100, 300_000, "Westerbuurt Test"),
+                    # Een huis telt niet mee (funda_zoek.is_geen_appartement op de velden).
+                    (lambda k, v: (k, {**v, "velden": {**v["velden"], "house_type": "Eengezinswoning"}}))(
+                        *el(9100200, 900_000, "Oosterbuurt Test"))])
+
+    class Bron:
+        def cache_woningen(self):
+            return dict(cache)
+
+    goed = [{"tiny_id": 9100003, "city": "Teststad", "neighbourhood": "Oosterbuurt Test"},
+            {"tiny_id": 9100999, "city": "Teststad", "neighbourhood": "Westerbuurt Test"},
+            {"tiny_id": 9100998, "city": "Elders Test", "neighbourhood": "Oosterbuurt Test"}]
+    os.environ["GITHUB_ACTIONS"] = "true"
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as uit:
+            fz.zet_m2_buurtprijs(goed, Bron(), "sitemap")
+    finally:
+        os.environ.pop("GITHUB_ACTIONS", None)
+    log = uit.getvalue()
+    # Oosterbuurt zonder de woning zelf: 4000, 4200, 4400, 4800, 5000 -> 4400.
+    ok &= check("buurt: mediaan zonder de woning zelf, het huis niet meegeteld",
+                goed[0]["_m2_buurt"] == {"avg_asking_price_per_m2": 4400, "aantal": 5, "niveau": "buurt",
+                                         "bron": "eigen berekening uit funda's aanbod"}, str(goed[0]["_m2_buurt"]))
+    ok &= check("te weinig in de buurt: de stad (7 woningen)",
+                (goed[1]["_m2_buurt"] or {}).get("niveau") == "stad" and goed[1]["_m2_buurt"]["aantal"] == 7,
+                str(goed[1]["_m2_buurt"]))
+    ok &= check("andere stad zonder aanbod: onbekend", goed[2]["_m2_buurt"] is None)
+    regel = next((r for r in log.splitlines() if "Prijs per m2 per buurt:" in r), "")
+    ok &= check("log: één regel met alleen aantallen",
+                regel.endswith("Prijs per m2 per buurt: 1 buurten met genoeg woningen (7 woningen meegeteld); "
+                               "van 3 woningen 1 op buurtniveau, 1 op stadsniveau, 1 onbekend."), regel)
+    ok &= check("log: geen buurt, stad, bedrag of woningnummer",
+                not any(t in log for t in ("Oosterbuurt", "Westerbuurt", "Teststad", "Elders", "4400", "4.400",
+                                           "€", "9100")), log)
+
+    for methode, bron in (("api", object()), ("html", Bron()), ("sitemap", type("Leeg", (), {
+            "cache_woningen": lambda self: {}})()), ("sitemap", type("Kapot", (), {
+            "cache_woningen": lambda self: 1 / 0})())):
+        ds = [{"tiny_id": 1, "city": "Teststad", "neighbourhood": "Oosterbuurt Test", "_m2_buurt": "oud"}]
+        with contextlib.redirect_stdout(io.StringIO()) as uit:
+            fz.zet_m2_buurtprijs(ds, bron, methode)
+        ok &= check(f"zonder sitemapcache ({methode}, {type(bron).__name__}): onbekend, geen fout, een logregel",
+                    ds[0]["_m2_buurt"] is None and "Prijs per m2 per buurt:" in uit.getvalue()
+                    and "onbekend" in uit.getvalue(), uit.getvalue())
+
+    # Een volledige run over de sitemaproute: de regel staat in de log, ook op Actions zonder namen of bedragen.
+    import test_funda_sitemap as ts
+    details = {k: {**v, "tiny_id": k} for k, v in ts.DETAILS.items()}
+    os.environ["GITHUB_ACTIONS"] = "true"
+    try:
+        r = _sitemaprun(details, {}, budget=200)
+    finally:
+        os.environ.pop("GITHUB_ACTIONS", None)
+    regel = next((x for x in r["log"].splitlines() if "Prijs per m2 per buurt:" in x), "")
+    ok &= check("sitemaprun: regel na het zoeken, met aantallen",
+                r["code"] is None and "buurten met genoeg woningen" in regel and "€" not in regel
+                and not any(v["city"] in regel for v in ts.DETAILS.values()), regel)
+    return ok
+
+
 def main() -> int:
     resultaten = [test_alles_faalt(), test_stille_lege_oogst(), test_normale_run(), test_prijs_onbekend(),
                   test_prijs_onbekend_rapport(), test_markdown_living_area(), test_rapport_testdata(), test_rapport_rente_cache_ua(), test_geocoding(), test_verrijking_ruwe_velden(), test_twijfel_naar_rapport(), test_leijenburg_uitgesloten(), test_vul_summary_aan(),
@@ -2574,7 +2677,7 @@ def main() -> int:
                   test_pool(), test_pool_in_run(), test_sitemapbron_faalt_luid(),
                   test_geen_dubbele_detail_calls(), test_pool_404_bovenaan(), test_pool_404_beeindigt_reeks(),
                   test_endpoint_halverwege_dicht(), test_detailcheck_dicht(), test_zoekroute_dicht(),
-                  test_publieke_log(), test_sitemap_overslaan(),
+                  test_publieke_log(), test_sitemap_overslaan(), test_m2_buurtprijs(),
                   test_instellingen(),
                   test_eerlijke_client(), test_auto_push_alleen_docs()]
     print()

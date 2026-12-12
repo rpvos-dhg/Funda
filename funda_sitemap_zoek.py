@@ -1179,3 +1179,124 @@ class SitemapZoeker(DropIn):
         if data is not None:
             data["_sitemap_lastmod"] = k["lastmod"]
         return data, exc
+
+    def cache_woningen(self) -> dict[str, dict[str, Any]]:
+        """De cache-elementen per woning (url_id -> {"lastmod", "velden", ...}): die van deze run, of anders
+        die uit het cachebestand. Leeg als er geen cache is. Voor de vraagprijs per m2 per buurt."""
+        if self._woningen is not None:
+            return dict(self._woningen)
+        return self._laad_cache()[0]
+
+
+# === Vraagprijs per m2 per buurt, uit de eigen sitemapcache ===
+#
+# Funda's buurtcijfers worden niet meer opgehaald (die host heeft Disallow: /; besluit eigenaar, 11 dec 2026).
+# De cache van deze zoeker heeft per woning in de doelsteden al prijs, woonoppervlak, status, stad en buurt,
+# van het detail-endpoint dat binnen het robots-besluit valt (CLAUDE.md, sectie 5). Daaruit de mediaan van
+# de vraagprijs per m2 per buurt: geen extra verzoek. Het is een vraagprijs van wat nu te koop staat, geen
+# transactieprijs en geen WOZ. De kandidaten zijn al door de slug-afwijslijst (GEEN_APPARTEMENT_SLUG), dus
+# vooral appartementen; funda_zoek geeft daarbij zijn woningtypefilter mee (ander_type).
+M2_PRIJS_BRON = "eigen berekening uit funda's aanbod"
+M2_OPPERVLAK_MIN, M2_OPPERVLAK_MAX = 15, 400          # daarbuiten: een berging, een kavel of een tikfout
+M2_PRIJS_MIN, M2_PRIJS_MAX = 1_000, 20_000            # euro per m2; daarbuiten rommel (parkeerplek, tikfout)
+M2_MIN_WONINGEN = 5                                   # minder in de buurt: de stad; minder in de stad: onbekend
+M2_MAX_LEEFTIJD_DAGEN = 365                           # lastmod ouder dan een jaar: niet meer representatief
+# Statussen: pyfunda's `status` kent alleen sold/available; het kenmerk "Status" is fijner. Verkocht (ook
+# "verkocht onder voorbehoud") en ingetrokken tellen niet: die staan niet meer te koop en hun vraagprijs is
+# niet meer het aanbod van nu. Onder bod, onder optie en in onderhandeling tellen wel: dat is nog steeds een
+# vraagprijs van deze markt, en zonder die woningen blijven juist de trage (vaak te dure) over. Een
+# onbekende status telt mee, net als in funda_zoek.beschikbaarheid().
+M2_STATUS_WEG = ("verkocht", "ingetrokken")
+
+
+def _m2_naam(x: Any) -> str:
+    return " ".join(str(x or "").split()).lower()
+
+
+def m2_prijs(velden: dict[str, Any]) -> float | None:
+    """Vraagprijs per m2 van één cache-element, of None als hij niet mee mag tellen.
+
+    Alleen met een vraagprijs boven 0 (prijs op aanvraag telt niet), een woonoppervlak tussen
+    M2_OPPERVLAK_MIN en M2_OPPERVLAK_MAX, niet verkocht of ingetrokken, en een uitkomst binnen
+    M2_PRIJS_MIN tot M2_PRIJS_MAX."""
+    if not isinstance(velden, dict):
+        return None
+    if str(velden.get("status") or "").strip().lower() == "sold":
+        return None
+    kenmerk = str(velden.get("status_kenmerk") or "").lower()
+    if any(w in kenmerk for w in M2_STATUS_WEG):
+        return None
+    prijs, m2 = velden.get("price"), velden.get("living_area")
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (prijs, m2)):
+        return None
+    if not (prijs > 0 and M2_OPPERVLAK_MIN <= m2 <= M2_OPPERVLAK_MAX):
+        return None
+    per_m2 = prijs / m2
+    return per_m2 if M2_PRIJS_MIN <= per_m2 <= M2_PRIJS_MAX else None
+
+
+def _mediaan(waarden: list[float]) -> float:
+    s = sorted(waarden)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+class BuurtM2Prijzen:
+    """Mediaan van de vraagprijs per m2 per buurt (en per stad als terugval), uit de sitemapcache.
+
+    woningen: SitemapZoeker.cache_woningen(). nu: voor de leeftijd van de lastmod. ander_type: een functie
+    die op de velden zegt of het geen appartement is (funda_zoek.is_geen_appartement); die tellen niet mee.
+    """
+
+    def __init__(self, woningen: dict[str, dict[str, Any]], nu: datetime,
+                 ander_type: Callable[[dict[str, Any]], Any] | None = None) -> None:
+        self.per_buurt: dict[tuple[str, str], list[tuple[str, float]]] = {}
+        self.per_stad: dict[str, list[tuple[str, float]]] = {}
+        self.meegeteld = 0
+        grens = nu - timedelta(days=M2_MAX_LEEFTIJD_DAGEN)
+        for url_id, e in (woningen or {}).items():
+            if not isinstance(e, dict):
+                continue
+            velden = e.get("velden") or {}
+            lastmod = parse_datum(e.get("lastmod")) if isinstance(e.get("lastmod"), str) else None
+            if lastmod is not None and lastmod < grens:
+                continue
+            if ander_type is not None and ander_type(velden):
+                continue
+            waarde = m2_prijs(velden)
+            stad = _m2_naam(velden.get("city"))
+            if waarde is None or not stad:
+                continue
+            self.meegeteld += 1
+            self.per_stad.setdefault(stad, []).append((str(url_id), waarde))
+            buurt = _m2_naam(velden.get("neighbourhood"))
+            if buurt:
+                self.per_buurt.setdefault((stad, buurt), []).append((str(url_id), waarde))
+
+    def buurten_genoeg(self) -> int:
+        """Aantal buurten met minstens M2_MIN_WONINGEN woningen (voor de log: alleen een aantal)."""
+        return sum(1 for v in self.per_buurt.values() if len(v) >= M2_MIN_WONINGEN)
+
+    @staticmethod
+    def _eigen_ids(d: dict[str, Any]) -> set[str]:
+        ids = {str(d[v]) for v in ("tiny_id",) if d.get(v)}
+        for veld in ("detail_url", "url"):
+            m = TINY_IN_URL.search(str(d.get(veld) or ""))
+            if m:
+                ids.add(m.group(1))
+        return ids
+
+    def voor(self, d: dict[str, Any]) -> dict[str, Any] | None:
+        """{"avg_asking_price_per_m2", "aantal", "niveau" ("buurt" of "stad"), "bron"} voor woning d, of None.
+
+        De woning zelf telt niet mee. Eerst de buurt; minder dan M2_MIN_WONINGEN daar: de stad; ook daar
+        te weinig (of geen stad bekend): None (onbekend)."""
+        eigen = self._eigen_ids(d)
+        stad, buurt = _m2_naam(d.get("city")), _m2_naam(d.get("neighbourhood"))
+        for niveau, rij in (("buurt", self.per_buurt.get((stad, buurt)) if buurt else None),
+                            ("stad", self.per_stad.get(stad) if stad else None)):
+            waarden = [w for i, w in (rij or []) if i not in eigen]
+            if len(waarden) >= M2_MIN_WONINGEN:
+                return {"avg_asking_price_per_m2": int(round(_mediaan(waarden))), "aantal": len(waarden),
+                        "niveau": niveau, "bron": M2_PRIJS_BRON}
+        return None

@@ -28,7 +28,7 @@ import sys
 import time
 from collections import Counter
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 
 from funda import Funda as _Funda
 
@@ -39,6 +39,7 @@ from funda_sitemap_zoek import (
     NIET_IN_SITEMAP,
     OPGEHAALD as SITEMAP_OPGEHAALD,
     OVERGESLAGEN as SITEMAP_OVERGESLAGEN,
+    BuurtM2Prijzen,
     DetailEndpointDicht,
     DropIn,
     Resultaat,
@@ -276,6 +277,10 @@ UITSLUIT_BUURTEN = [
     "Duindorp",  # afgesproken 23 jul 2026 (PR #8, nooit gemerged): niet top gevonden, o.a. Tholensestraat
     "Leyenburg",  # keuze eigenaar 11 dec 2026 (stond eerst bij de twijfelbuurten); CBS-spelling
     "Leijenburg",  # zelfde buurt, spelling die funda ook gebruikt
+    "Essesteijn / Dreven",  # Voorburg, keuze eigenaar 12 dec 2026 (CBS-naam); de andere Essesteijn-buurten niet
+    "Essesteijn/Dreven",
+    "Essesteyn / Dreven",
+    "Essesteyn/Dreven",
 ]
 
 # Steden die je niet wil zien (substring match op city-veld, case-insensitive).
@@ -1730,6 +1735,33 @@ def _console_volgorde(d: dict) -> tuple:
             twijfel or prijs_onbekend(d), d.get("price") or 0)
 
 
+def zet_m2_buurtprijs(goed: list[dict], bron: object, zoek_methode: str) -> None:
+    """Zet bij elke woning d["_m2_buurt"]: de mediaan van de vraagprijs per m2 in haar buurt (of stad), uit de
+    sitemapcache (funda_sitemap_zoek.BuurtM2Prijzen), of None. Geen extra verzoek: de cache is na het zoeken
+    bijgewerkt. Zonder sitemaproute of zonder cache: overal None (onbekend), geen fout. De log noemt alleen
+    aantallen, nooit een buurtnaam of bedrag (CLAUDE.md, sectie 11)."""
+    for d in goed:
+        d["_m2_buurt"] = None
+    woningen = {}
+    if zoek_methode == "sitemap" and hasattr(bron, "cache_woningen"):
+        try:
+            woningen = bron.cache_woningen()
+        except Exception as exc:  # noqa: BLE001
+            log(f"Prijs per m2 per buurt: sitemapcache niet te lezen ({type(exc).__name__}); onbekend.")
+            return
+    if not woningen:
+        log(f"Prijs per m2 per buurt: geen sitemapcache (zoekmethode {zoek_methode}); onbekend bij {len(goed)} woning(en).")
+        return
+    prijzen = BuurtM2Prijzen(woningen, datetime.now(timezone.utc), ander_type=is_geen_appartement)
+    niveaus: Counter[str] = Counter()
+    for d in goed:
+        d["_m2_buurt"] = prijzen.voor(d)
+        niveaus[(d["_m2_buurt"] or {}).get("niveau") or "onbekend"] += 1
+    log(f"Prijs per m2 per buurt: {prijzen.buurten_genoeg()} buurten met genoeg woningen "
+        f"({prijzen.meegeteld} woningen meegeteld); van {len(goed)} woningen {niveaus['buurt']} op buurtniveau, "
+        f"{niveaus['stad']} op stadsniveau, {niveaus['onbekend']} onbekend.")
+
+
 def maak_rapport(zoeker: object, goed: list[dict], nieuw: list[dict]) -> None:
     """Rapport over alle goedgekeurde woningen, met markering nieuw of eerder gezien.
 
@@ -1826,6 +1858,7 @@ def main() -> None:
     bewaar_state(seen)
     log(f"Klaar. Nieuw vandaag: {len(nieuw)}. State bevat nu {len(seen)} id's.")
 
+    zet_m2_buurtprijs(goed, bron, zoek_methode)
     maak_rapport(zoeker, goed, nieuw)
     _log_kosten(f, bron, zoek_methode, start)
     auto_push()   # slaat zelf over als docs/ niet veranderd is
